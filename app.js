@@ -501,7 +501,7 @@ function renderDoc(d) {
 function secCard(s) {
   const ex = DB.extra[s.id] || {}, ms = DB.mypes.filter(m => m.sec === s.id);
   return `<div class="sec panel"><h3>NRC ${esc(s.nrc)} - Sección ${esc(s.seccion)}</h3>
-    <div class="row" style="margin-top:0"><div class="meta" style="margin:0">${[s.curso, s.turno, s.sede, s.horario, s.alumnos && s.alumnos + " alumnos"].filter(Boolean).map(x => `<span class="tag">${esc(x)}</span>`).join("")}</div>
+    <div class="row" style="margin-top:0"><div class="meta" style="margin:0">${["Experiencia formativa", /^(II|IV|VI)$/.test(s.ciclo) && "Ciclo " + s.ciclo, s.turno, s.sede, s.horario, s.alumnos && s.alumnos + " alumnos"].filter(Boolean).map(x => `<span class="tag">${esc(x)}</span>`).join("")}</div>
       ${safeUrl(s.aula) ? `<a class="btn sm primary" href="${esc(s.aula)}" target="_blank" rel="noopener">Ir a la sección ↗</a>` : ""}</div>
     <div class="mype" style="background:#fff;margin-top:12px"><b>Mejores estudiantes / mejor grupo</b>
       <div class="meta">${(ex.estSel || []).map(x => `<span class="tag ok">${esc(x.nombre)}</span>`).join("") || `<span>Aún no elegiste.</span>`}${ex.grupo ? `<span class="tag mp">Grupo: ${esc(ex.grupo)}</span>` : ""}</div>
