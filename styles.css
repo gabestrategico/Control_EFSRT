@@ -149,3 +149,7 @@ a.tag.mp:hover{background:#2a2e38}
 @media(max-width:700px){.bigbtns{grid-template-columns:1fr}}
 .cellin{border:0;background:transparent;font:inherit;width:100%;min-width:110px;padding:4px 2px;border-bottom:1px dashed transparent}
 .cellin:hover{border-bottom-color:var(--soft-line)}.cellin:focus{outline:0;background:var(--lime-soft);border-bottom-color:var(--ink)}
+/* tabla de estudiantes más ancha */
+.wrap.ancho{max-width:min(1600px,98vw)}
+.cellin[data-k=nombre]{min-width:340px}.cellin[data-k=correo]{min-width:280px}.cellin[data-k=dni]{min-width:110px}.cellin[data-k=tel]{min-width:110px}
+.wrap.ancho .sheettbl td:nth-child(n+5){white-space:nowrap}

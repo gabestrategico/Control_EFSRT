@@ -333,6 +333,7 @@ function tabRegs() {
 // Estudiantes: ver y editar en la misma tabla
 let ESTS = null;
 async function tabEsts() {
+  document.querySelector(".wrap")?.classList.add("ancho");
   const secs = Object.fromEntries(getSecs().map(s => [s.id, s])), docs = Object.fromEntries(getDocs().map(d => [d.key, d]));
   $("#body").innerHTML = `<div class="panel"><h2>Estudiantes</h2><p class="sub">Busca por nombre, DNI, NRC, sección o docente. Edita en la misma tabla: se guarda al salir de la casilla.</p>
     <div class="searchbox"><input id="sq" type="search" placeholder="Buscar estudiante, DNI, NRC, sección, docente…" value="${esc(S.sq || "")}"></div>
