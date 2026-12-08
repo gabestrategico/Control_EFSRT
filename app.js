@@ -175,7 +175,7 @@ function render() {
   if (DB.role === "admin") { const m = DB.monitores.find(x => x.id === DB.me); return renderAdmin(m || { name: "PTC", rol: "PTC" }); }
   const d = docByKey(DB.me); renderDoc(d || { key: DB.me, name: "Docente", correo: "", tel: "" });
 }
-async function reload() { try { await refresh(); render(); } catch (e) { fail(e); } }
+async function reload() { try { await refresh(); render(); document.dispatchEvent(new Event("efsrt-recargado")); } catch (e) { fail(e); } }
 
 // ---------- Vista monitor / PTC ----------
 function renderAdmin(me) {
@@ -340,32 +340,59 @@ function tabRegs() {
   $("#body").innerHTML = `<div class="panel"><h2>Registros de docentes</h2><p class="sub">Lo que los docentes (o tú) cargan por sección. Exporta en el formato de tus hojas de Google.</p>
     <div class="searchbox"><input id="rq" type="search" placeholder="Buscar docente, MYPE, RUC, sección…" value="${esc(S.rq)}"></div>
     <div class="bigbtns"><button class="bigbtn" id="e1"><b>BBDD DOCENTES ALUMNOS MYPE</b><span>Ver la base de datos completa ↗</span></button><button class="bigbtn" id="e2"><b>REPORTE</b><span>Ver el reporte completo ↗</span></button></div>
-    <div class="chips"><button class="btn sm primary" id="e4">Ver estudiantes (editar)</button><button class="btn sm" id="e5" title="Envía al panel lo que editaste en las hojas de Google y actualiza las hojas con lo último del panel">🔄 Sincronizar con las hojas de Google</button><a class="btn sm" href="https://docs.google.com/spreadsheets/d/1qRhEpBrCdn1yYY3UVHKP1N3_Tj3_9gGRFtczVNM6b1M/edit" target="_blank" rel="noopener">Abrir hoja BBDD ↗</a><a class="btn sm" href="https://docs.google.com/spreadsheets/d/16DRB32bvXVJHcU9y9RAqx9GuswZuHS7dFj2tLH5ifCE/edit" target="_blank" rel="noopener">Abrir hoja REPORTE ↗</a><button class="btn sm" id="e3">Ver mejores (estudiante/trabajo)</button></div>
+    <div class="chips"><a class="btn sm primary" href="${DRIVE_CARPETA}" target="_blank" rel="noopener" title="Abre la carpeta de Drive con todos los trabajos subidos">📁 Ver archivos del Drive ↗</a><button class="btn sm" id="e4">Ver estudiantes (editar)</button><button class="btn sm" id="e5" title="Envía al panel lo que editaste en las hojas de Google y actualiza las hojas con lo último del panel">🔄 Sincronizar con las hojas de Google</button><a class="btn sm" href="https://docs.google.com/spreadsheets/d/1qRhEpBrCdn1yYY3UVHKP1N3_Tj3_9gGRFtczVNM6b1M/edit" target="_blank" rel="noopener">Abrir hoja BBDD ↗</a><a class="btn sm" href="https://docs.google.com/spreadsheets/d/16DRB32bvXVJHcU9y9RAqx9GuswZuHS7dFj2tLH5ifCE/edit" target="_blank" rel="noopener">Abrir hoja REPORTE ↗</a><button class="btn sm" id="e3">Ver mejores (estudiante/trabajo)</button></div>
     <ul class="list" id="rl"></ul></div>`;
   const list = () => DB.mypes.filter(m => !S.rq || norm([docs[m.doc]?.name, m.mype, m.ruc, m.empresario, secs[m.sec]?.seccion, secs[m.sec]?.nrc].join(" ")).includes(norm(S.rq)));
   const paint = () => {
-    $("#rl").innerHTML = list().map(m => `<li class="card"><div class="main"><div class="name">${esc(m.mype || "(sin nombre)")} <span class="tag">RUC ${esc(m.ruc)}</span></div>
+    $("#rl").innerHTML = list().map(m => `<li class="card"><div class="main"><div class="name">${esc(m.mype || "(sin nombre)")} <span class="tag">RUC ${esc(m.ruc)}</span> ${ledHtml(m.sec)}</div>
       <div class="meta"><span>${esc(docs[m.doc]?.name || "")}</span><span>NRC ${esc(secs[m.sec]?.nrc || "")} - ${esc(secs[m.sec]?.seccion || "")}</span><span>${esc(m.asesoria)}</span>${(m.integ || []).length ? `<span>${m.integ.length} integrante(s)</span>` : ""}</div>
       <div class="meta">${DB.extra[m.sec]?.mejorEst ? `<span>Mejores estudiantes: ${esc(DB.extra[m.sec].mejorEst)}</span>` : ""}${DB.extra[m.sec]?.grupo ? `<span>Mejor grupo: ${esc(DB.extra[m.sec].grupo)}</span>` : ""}${trabajoUrl(DB.extra[m.sec]) || safeUrl(m.link) ? `<a class="tag mp" href="${esc(trabajoUrl(DB.extra[m.sec]) || m.link)}" target="_blank" rel="noopener">Mejor trabajo ↗</a>` : `<span class="tag warn">Sin mejor trabajo</span>`}${safeUrl(secs[m.sec]?.aula) ? `<a class="tag" href="${esc(secs[m.sec].aula)}" target="_blank" rel="noopener">Ir a la sección ↗</a>` : ""}</div></div>
-      <div style="display:flex;flex-direction:column;gap:6px"><button class="btn sm" data-e="${m.id}">Editar</button><button class="btn sm" data-est="${m.sec}">Estudiantes</button><button class="btn sm danger" data-q="${m.id}">Quitar</button></div></li>`).join("") || `<li class="empty">Aún no hay registros.</li>`;
+      <div style="display:flex;flex-direction:column;gap:6px"><button class="btn sm primary" data-datos="${m.id}">Agregar datos</button><button class="btn sm danger" data-q="${m.id}">Quitar</button></div></li>`).join("") || `<li class="empty">Aún no hay registros.</li>`;
   };
   $("#rq").oninput = e => { S.rq = e.target.value; paint(); };
   $("#rl").onclick = async e => {
-    const b = e.target.closest("[data-e]"), q = e.target.closest("[data-q]");
-    if (b) mypeForm(DB.mypes.find(m => m.id === b.dataset.e), null);
+    const q = e.target.closest("[data-q]");
     if (q) { const m = DB.mypes.find(x => x.id === q.dataset.q); if (!confirm(`¿Quitar la MYPE "${m?.mype || ""}" de este docente?`)) return;
       try { await quitarMype(q.dataset.q); toast("MYPE quitada"); await reload(); } catch (x) { fail(x); } }
   };
-  const hoja = (titulo, archivo, tabla) => {
+  // Ventana tipo hoja de cálculo. "construir" devuelve { tabla: [encabezado, ...filas], ed: [[guardar | undefined, ...], ...] }:
+  // las celdas con función "guardar" se editan ahí mismo (clic, escribir y Enter). Una tabla fija también sirve.
+  const hoja = (titulo, archivo, construir) => {
     const ov = document.createElement("div"); ov.className = "ov";
-    const [H, ...R] = tabla;
-    ov.innerHTML = `<div class="modal sheet"><div class="sheethead"><h2>${esc(titulo)}</h2><span class="count">${R.length} filas</span><span style="flex:1"></span><button class="btn sm primary" data-xls>Exportar Excel</button><button class="btn sm" data-exp>Exportar CSV</button><button class="btn sm" data-x>Cerrar</button></div>
-      <div class="sheetwrap"><table class="sheettbl"><thead><tr><th></th>${H.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${R.map((r, i) => `<tr><td class="rn">${i + 1}</td>${r.map(c => { const v = String(c ?? ""); return `<td>${/^https?:\/\//i.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v)}</td>`; }).join("")}</tr>`).join("") || `<tr><td colspan="${H.length + 1}" class="empty">Aún no hay datos.</td></tr>`}</tbody></table></div></div>`;
-    document.body.appendChild(ov);
-    ov.querySelector("[data-x]").onclick = () => ov.remove();
+    let cur = null;
+    const dibujar = () => {
+      cur = typeof construir === "function" ? construir() : { tabla: construir };
+      const [H, ...R] = cur.tabla, ed = cur.ed || [];
+      const w0 = ov.querySelector(".sheetwrap"), st = w0 ? [w0.scrollTop, w0.scrollLeft] : [0, 0];
+      ov.innerHTML = `<div class="modal sheet"><div class="sheethead"><h2>${esc(titulo)}</h2><span class="count">${R.length} filas</span><span style="flex:1"></span><button class="btn sm primary" data-xls>Exportar Excel</button><button class="btn sm" data-exp>Exportar CSV</button><button class="btn sm" data-x>Cerrar</button></div>
+        ${cur.ed ? `<p class="sheethint">Las celdas claras se pueden editar aquí mismo: haz clic, escribe y pulsa Enter (o sal de la celda) para guardar. Esc cancela.</p>` : ""}
+        <div class="sheetwrap"><table class="sheettbl"><thead><tr><th></th>${H.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${R.map((r, i) => `<tr><td class="rn">${i + 1}</td>${r.map((c, j) => { const v = String(c ?? "");
+          if (ed[i] && ed[i][j]) return `<td class="ed" contenteditable="true" spellcheck="false" data-i="${i}" data-j="${j}">${esc(v)}</td>`;
+          return `<td>${/^https?:\/\//i.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v)}</td>`; }).join("")}</tr>`).join("") || `<tr><td colspan="${H.length + 1}" class="empty">Aún no hay datos.</td></tr>`}</tbody></table></div></div>`;
+      const w1 = ov.querySelector(".sheetwrap"); w1.scrollTop = st[0]; w1.scrollLeft = st[1];
+    };
+    ov.addEventListener("click", e => {
+      if (e.target.closest("[data-x]")) ov.remove();
+      if (e.target.closest("[data-exp]")) download(archivo, cur.tabla);
+      if (e.target.closest("[data-xls]")) downloadXls(archivo, cur.tabla);
+    });
+    ov.addEventListener("focusin", e => { const c = e.target.closest("td.ed"); if (c) c._orig = c.textContent; });
+    ov.addEventListener("keydown", e => {
+      const c = e.target.closest("td.ed"); if (!c) return;
+      if (e.key === "Enter") { e.preventDefault(); c.blur(); }
+      if (e.key === "Escape") { c.textContent = c._orig; c.blur(); }
+    });
+    ov.addEventListener("focusout", async e => {
+      const c = e.target.closest("td.ed"); if (!c || c._orig === undefined) return;
+      const v = c.textContent.replace(/\s+/g, " ").trim(), orig = c._orig; c._orig = undefined;
+      if (v === orig.trim()) return;
+      c.classList.add("guardando");
+      try { await cur.ed[+c.dataset.i][+c.dataset.j](v); toast("Guardado"); await refresh(); render(); }
+      catch (x) { fail(x); }
+      dibujar();
+    });
     ov.onmousedown = e => { if (e.target === ov) ov.remove(); };
-    ov.querySelector("[data-exp]").onclick = () => download(archivo, tabla);
-    ov.querySelector("[data-xls]").onclick = () => downloadXls(archivo, tabla);
+    document.body.appendChild(ov); dibujar();
   };
   $("#e4").onclick = () => { S.tab = "ests"; render(); };
   $("#e5").onclick = async e => {
@@ -378,14 +405,54 @@ function tabRegs() {
       ESTS = null; toast(j.aplicados ? `Listo: ${j.aplicados} cambio(s) de las hojas pasaron al panel.` : "Listo: hojas y panel al día."); await reload();
     } catch (x) { fail(x); b.disabled = false; b.textContent = "🔄 Sincronizar con las hojas de Google"; }
   };
+  // guardar un cambio hecho en una celda de las hojas
+  const vCiclo = v => { v = v.toUpperCase(); if (!/^(II|IV|VI)$/.test(v)) throw new Error("El ciclo debe ser II, IV o VI."); return v; };
+  const vAse = v => { const a = ASES.find(x => norm(x) === norm(v)); if (!a) throw new Error("Asesoría no válida. Opciones: " + ASES.join(", ") + "."); return a; };
+  const vRuc = v => { const r = v.replace(/\D/g, ""); if (r.length < 8 || r.length > 11) throw new Error("El RUC debe tener de 8 a 11 dígitos."); return r; };
+  const edM = (m, campo, val) => async v => { const w = val ? val(v) : v; await call("efsrt_save_mype", { p_m: { ...m, [campo]: w } }); };
+  const edD = (d, campo) => async v => {
+    const p = { name: d.name, correo: d.correo || "", tel: d.tel || "" }; let dni = d.dni || "";
+    if (campo === "dni") { dni = v.replace(/\D/g, ""); if (dni.length < 6) throw new Error("El DNI debe tener al menos 6 dígitos."); }
+    else p[campo] = campo === "name" ? tc(v) : v;
+    await call("efsrt_save_doc", { p_key: d.key, p_dni: dni, p_patch: p });
+  };
+  const edE = (m, r, campo) => async v => {
+    const x = r.x, n = { nombre: x.nombre, dni: x.dni || "", tel: x.tel || "", correo: x.correo || "" };
+    n[campo] = campo === "nombre" ? tc(v) : campo === "dni" ? v.replace(/\D/g, "") : campo === "correo" ? v.toLowerCase() : v;
+    if (r.t === "e") await call("efsrt_upd_estudiante", { p_sec: m.sec, p_codigo: x.codigo, p_nombre: n.nombre, p_dni: n.dni, p_tel: n.tel, p_correo: n.correo });
+    else await call("efsrt_save_mype", { p_m: { ...m, integ: (m.integ || []).map((q, k) => k === r.k ? { ...q, ...n } : q) } });
+    ESTS = null;
+  };
+  const fresco = () => ({ docs: Object.fromEntries(getDocs().map(d => [d.key, d])), secs: Object.fromEntries(getSecs().map(s => [s.id, s])) });
   $("#e1").onclick = () => {
     const H = ["N°", "Integrantes Equipo Representante", "DNI", "Teléfono", "Correo", "CICLO", "ASESORÍA", "RUC", "Representante de Mype", "Denominación de MYPE", "CORREO EMPRESARIO", "TELEFONO EMPRESARIO", "Docente", "DNI", "Teléfono", "Correo"];
-    let n = 0; const rows = DB.mypes.flatMap(m => { const d = docs[m.doc] || {}; return ((m.integ || []).length ? m.integ : ((DB.extra[m.sec]?.estSel || []).length ? DB.extra[m.sec].estSel.map(x => ({ nombre: tc(x.nombre), dni: x.dni, tel: x.tel, correo: x.correo })) : [{}])).map(i => [++n, i.nombre, i.dni, i.tel, i.correo, m.ciclo || secs[m.sec]?.ciclo, m.asesoria, m.ruc, m.empresario, m.mype, m.correoEmp, m.telEmp, d.name, d.dni, d.tel, d.correo]); });
-    hoja("BBDD DOCENTES ALUMNOS MYPE", "BBDD_DOCENTES_ALUMNOS_MYPE.csv", [H, ...rows]);
+    hoja("BBDD DOCENTES ALUMNOS MYPE", "BBDD_DOCENTES_ALUMNOS_MYPE.csv", () => {
+      const { docs, secs } = fresco(); let n = 0; const tabla = [H], ed = [];
+      DB.mypes.forEach(m => {
+        const d = docs[m.doc] || {}, ex = DB.extra[m.sec] || {};
+        const src = (ex.estSel || []).length ? ex.estSel.map(x => ({ t: "e", x: { ...x, nombre: tc(x.nombre) } })) : ((m.integ || []).length ? m.integ.map((x, k) => ({ t: "i", k, x })) : [{ t: "n", x: {} }]);
+        src.forEach(r => {
+          const i = r.x, noE = r.t === "n", dd = d.key ? c => edD(d, c) : () => undefined;
+          tabla.push([++n, i.nombre, i.dni, i.tel, i.correo, m.ciclo || secs[m.sec]?.ciclo, m.asesoria, m.ruc, m.empresario, m.mype, m.correoEmp, m.telEmp, d.name, d.dni, d.tel, d.correo]);
+          ed.push([undefined, ...["nombre", "dni", "tel", "correo"].map(c => noE ? undefined : edE(m, r, c)),
+            edM(m, "ciclo", vCiclo), edM(m, "asesoria", vAse), edM(m, "ruc", vRuc), edM(m, "empresario", tc), edM(m, "mype", tc), edM(m, "correoEmp"), edM(m, "telEmp"),
+            dd("name"), dd("dni"), dd("tel"), dd("correo")]);
+        });
+      });
+      return { tabla, ed };
+    });
   };
   $("#e2").onclick = () => {
     const H = ["CICLO", "ASESORÍA", "CARRERA", "SECCION", "NRC", "SEDE", "NOMBRE DOCENTE", "RUC", "MYPE", "NOMBRE EMPRESARIO", "LINK DEL MEJOR TRABAJO", "N°"];
-    hoja("REPORTE", "REPORTE.csv", [H, ...DB.mypes.map((m, i) => { const s = secs[m.sec] || {}; return [m.ciclo || s.ciclo, m.asesoria, m.carrera, s.seccion, s.nrc, s.sede, docs[m.doc]?.name, m.ruc, m.mype, m.empresario, m.link, i + 1]; })]);
+    hoja("REPORTE", "REPORTE.csv", () => {
+      const { docs, secs } = fresco(), tabla = [H], ed = [];
+      DB.mypes.forEach((m, i) => {
+        const s = secs[m.sec] || {}, d = docs[m.doc] || {};
+        tabla.push([m.ciclo || s.ciclo, m.asesoria, m.carrera, s.seccion, s.nrc, s.sede, d.name, m.ruc, m.mype, m.empresario, trabajoActual(m.sec), i + 1]);
+        ed.push([edM(m, "ciclo", vCiclo), edM(m, "asesoria", vAse), edM(m, "carrera"), undefined, undefined, undefined, d.key ? edD(d, "name") : undefined, edM(m, "ruc", vRuc), edM(m, "mype", tc), edM(m, "empresario", tc), undefined, undefined]);
+      });
+      return { tabla, ed };
+    });
   };
   $("#e3").onclick = () => hoja("Mejores estudiantes / trabajo", "mejores.csv", [["Docente", "NRC", "Sección", "Mejores estudiantes", "Mejor grupo", "Mejor trabajo", "Enlace del trabajo", "Enlace de la sección"],
     ...Object.entries(DB.extra).filter(([id, v]) => DB.mypes.some(m => m.sec === id) && (v.mejorEst || v.grupo || v.mejorTrab || v.tipo)).map(([id, v]) => [docs[secs[id]?.doc]?.name, secs[id]?.nrc, secs[id]?.seccion, v.mejorEst, v.grupo, v.mejorTrab, trabajoUrl(v), secs[id]?.aula])]);
@@ -461,65 +528,27 @@ function renderDoc(d) {
     ${secs.map(secCard).join("") || `<div class="panel empty">No tienes secciones asignadas. Avisa a tu monitor.</div>`}`);
   $("#mf").onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target);
     try { await call("efsrt_save_doc", { p_key: d.key, p_patch: { correo: fd.get("correo").trim(), tel: fd.get("tel").trim() } }); toast("Datos guardados"); await refresh(); } catch (x) { fail(x); } };
-  document.querySelectorAll("[data-best]").forEach(f => f.onsubmit = async e => { e.preventDefault(); const fd = new FormData(f);
-    const ex = DB.extra[f.dataset.best] || {};
-    try { await call("efsrt_save_mejores", { p_sec: f.dataset.best, p_est: ex.estSel || [], p_grupo: ex.grupo || "", p_trab: fd.get("mejorTrab") }); toast("Guardado"); await refresh(); } catch (x) { fail(x); } });
-  document.querySelectorAll("[data-mej]").forEach(b => b.onclick = () => elegirMejores(b.dataset.mej));
-  document.querySelectorAll("[data-trab]").forEach(f => {
-    const sec = f.dataset.trab, sel = f.querySelector("[data-ttipo]");
-    sel.onchange = () => { const l = sel.value === "link"; f.querySelector("[data-tfile]").hidden = l; f.querySelector("[data-tlink]").hidden = !l; };
-    f.onsubmit = async e => {
-      e.preventDefault(); const btn = e.submitter; btn.disabled = true;
-      try {
-        if (sel.value === "link") {
-          const u = f.elements.url.value.trim();
-          if (!/^https:\/\//i.test(u)) throw new Error(ERR.enlace_invalido);
-          if (!f.elements.pub.checked) throw new Error("Confirma que el enlace es público.");
-          if (trabajoActual(sec) && trabajoActual(sec) !== u) await borrarArchivo(sec, trabajoActual(sec));
-          await call("efsrt_save_trabajo", { p_sec: sec, p_tipo: "link", p_ref: u, p_nombre: "Enlace del trabajo" });
-        } else {
-          const file = f.elements.file.files[0]; if (!file) throw new Error("Elige un archivo.");
-          const ext = (file.name.split(".").pop() || "").toLowerCase(), so = getSecs().find(x => x.id === sec);
-          const nm = nombreArchivo("MejorTrabajo", so, "", DB.mypes.find(x => x.sec === sec)?.mype, docByKey(so?.doc)?.name, ext);
-          const r = await subirArchivo(file, sec, nm, trabajoActual(sec));
-          await call("efsrt_save_trabajo", { p_sec: sec, p_tipo: "link", p_ref: r.url, p_nombre: r.nombre });
-        }
-        toast("Trabajo guardado"); await reload();
-      } catch (x) { fail(x); }
-      btn.disabled = false;
-    };
-  });
-  document.querySelectorAll("[data-tdel]").forEach(b => b.onclick = async () => {
-    if (!confirm("¿Quitar el trabajo adjunto?")) return;
-    try { await borrarArchivo(b.dataset.tdel, trabajoActual(b.dataset.tdel)); await call("efsrt_save_trabajo", { p_sec: b.dataset.tdel, p_tipo: "quitar" }); await reload(); } catch (x) { fail(x); }
-  });
+  document.querySelectorAll("[data-mej]").forEach(b => b.onclick = () => { if (!bloquea(b.dataset.mej, 3)) elegirMejores(b.dataset.mej); });
   document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => mypeForm(null, { sec: b.dataset.add }));
-  document.querySelectorAll("[data-me]").forEach(b => b.onclick = () => mypeForm(DB.mypes.find(m => m.id === b.dataset.me), null));
   document.querySelectorAll("[data-md]").forEach(b => b.onclick = async () => { if (!confirm("¿Eliminar este registro?")) return;
     try { await quitarMype(b.dataset.md); await reload(); } catch (x) { fail(x); } });
 }
 function secCard(s) {
-  const ex = DB.extra[s.id] || {}, ms = DB.mypes.filter(m => m.sec === s.id);
+  const ex = DB.extra[s.id] || {}, ms = DB.mypes.filter(m => m.sec === s.id), e = estadoSec(s.id);
   return `<div class="sec panel"><h3>NRC ${esc(s.nrc)} - Sección ${esc(s.seccion)}</h3>
     <div class="row" style="margin-top:0"><div class="meta" style="margin:0">${["Experiencia formativa", /^(II|IV|VI)$/.test(s.ciclo) && "Ciclo " + s.ciclo, s.turno, s.sede, s.horario, s.alumnos && s.alumnos + " alumnos"].filter(Boolean).map(x => `<span class="tag">${esc(x)}</span>`).join("")}</div>
       ${safeUrl(s.aula) ? `<a class="btn sm primary" href="${esc(s.aula)}" target="_blank" rel="noopener">Ir a la sección ↗</a>` : ""}</div>
-    <div class="mype" style="background:#fff;margin-top:12px"><b>Mejores estudiantes / mejor grupo</b>
-      <div class="meta">${(ex.estSel || []).map(x => `<span class="tag ok">${esc(x.nombre)}</span>`).join("") || `<span>Aún no elegiste.</span>`}${ex.grupo ? `<span class="tag mp">Grupo: ${esc(ex.grupo)}</span>` : ""}</div>
-      <div class="row"><span style="font-size:.8rem;color:var(--muted)">${(DB.nEst || {})[s.id] ? (DB.nEst[s.id] + " estudiantes en la sección") : "Sin lista de estudiantes cargada"}</span>
-        <button class="btn sm primary" data-mej="${esc(s.id)}" ${(DB.nEst || {})[s.id] ? "" : "disabled"}>Elegir mejores</button></div></div>
-    <form data-best="${esc(s.id)}" class="grid" style="margin-top:12px">${inp("Mejor trabajo (título o descripción)", "mejorTrab", ex.mejorTrab, "full")}
-      <div class="field full"><button class="btn sm" style="align-self:flex-start">Guardar título</button></div></form>
-    <div class="mype" style="background:#fff"><b>Mejor trabajo adjunto</b>
-      <div class="meta">${trabajoUrl(ex) ? `<a href="${esc(trabajoUrl(ex))}" target="_blank" rel="noopener">${esc(ex.nombre || "Ver trabajo")} ↗</a><span>${ex.tipo === "archivo" ? "Archivo" : "Enlace"}</span>` : `<span>Aún no hay trabajo adjunto.</span>`}</div>
-      <form data-trab="${esc(s.id)}" class="grid" style="margin-top:8px">
-        <label class="field full">Cómo quieres adjuntarlo<select name="tipo" data-ttipo><option value="archivo">Subir archivo (PDF o Word, máx. 15 MB)${CONFIG.driveUrl ? " - se guarda en el Drive" : ""}</option><option value="link">Enlace de Google Drive (debe ser público)</option></select></label>
-        <label class="field full" data-tfile><input type="file" name="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
-        <div data-tlink hidden style="grid-column:1/-1"><label class="field">Enlace<input type="url" name="url" placeholder="https://drive.google.com/…"></label>
-          <label class="check" style="margin-top:8px;font-size:.85rem;color:var(--ink)"><input type="checkbox" name="pub"> Confirmo que el enlace es público: Compartir, "Cualquier persona con el enlace", Lector.</label></div>
-        <div class="field full"><span><button class="btn sm primary">Guardar trabajo</button> ${trabajoUrl(ex) ? `<button type="button" class="btn sm danger" data-tdel="${esc(s.id)}">Quitar</button>` : ""}</span></div></form></div>
-    <div class="row"><b style="font-size:.9rem">MYPES / equipos (${ms.length})</b><button class="btn sm primary" data-add="${esc(s.id)}">+ Agregar MYPE</button></div>
-    ${ms.map(m => `<div class="mype"><b>${esc(m.mype)}</b> - RUC ${esc(m.ruc)}<div class="meta"><span>${esc(m.asesoria)}</span><span>${(m.integ || []).length} integrante(s)</span>${m.link ? `<a href="${esc(m.link)}" target="_blank" rel="noopener">Informe ↗</a>` : ""}</div>${m.obs ? `<div class="meta"><span>Obs: ${esc(m.obs)}</span></div>` : ""}
-      <div class="row"><span></span><span><button class="btn sm" data-me="${m.id}">Editar</button> <button class="btn sm danger" data-md="${m.id}">Eliminar</button></span></div></div>`).join("")}</div>`;
+    <p class="orden"><b>Orden:</b> 1 Docente - 2 MYPE - 3 Estudiantes - 4 Mejor trabajo</p>
+    ${e.falta.length && e.mype ? `<div class="warnbox">Falta: ${esc(e.falta.join(" - "))}</div>` : ""}
+    <div class="paso"><div class="ph"><span class="n">2</span><b>MYPES / equipos (${ms.length})</b><button class="btn sm primary" data-add="${esc(s.id)}">+ Agregar MYPE</button></div>
+      ${ms.map(m => `<div class="mype" style="background:#fff"><div class="row" style="margin:0"><span><b>${esc(m.mype)}</b> - RUC ${esc(m.ruc)}</span>${ledHtml(m.sec)}</div>
+        <div class="meta"><span>${esc(m.asesoria)}</span>${m.obs ? `<span>Obs: ${esc(m.obs)}</span>` : ""}</div>
+        <div class="row"><span></span><span><button class="btn sm primary" data-datos="${m.id}">Agregar datos</button> <button class="btn sm danger" data-md="${m.id}">Eliminar</button></span></div></div>`).join("") || `<p class="sub" style="margin:8px 0 0">Aún no hay MYPE. Empieza agregando una.</p>`}</div>
+    <div class="paso ${e.mype ? "" : "bloq"}"><div class="ph"><span class="n">3</span><b>Mejores estudiantes</b></div>
+      <div class="meta">${estudiantesTags(s.id)}</div>
+      <div class="row"><span style="font-size:.8rem;color:var(--muted)">${(DB.nEst || {})[s.id] ? (DB.nEst[s.id] + " estudiantes en la sección") : "Sin lista de estudiantes cargada (puedes agregarlos a mano)"}</span>
+        <button class="btn sm primary" data-mej="${esc(s.id)}">Elegir / agregar estudiantes</button></div></div>
+    <div class="paso ${e.mype && e.est ? "" : "bloq"}"><div class="ph"><span class="n">4</span><b>Mejor trabajo</b></div>${trabajoBloque(s.id)}</div></div>`;
 }
 
 // ---------- Archivos: nombre formateado + subida (Drive si está configurado, si no Supabase Storage) ----------
@@ -548,17 +577,15 @@ async function subirArchivo(file, sec, name, prev = "") {
   return { url: `${CONFIG.url}/storage/v1/object/public/efsrt-trabajos/${path}`, nombre: name };
 }
 
-// Formulario MYPE (docente o monitor)
+// Formulario con los datos de la MYPE (agregar o editar). Los estudiantes y el mejor trabajo se cargan en "Agregar datos".
 function mypeForm(m, base) {
-  const integ = m?.integ?.length ? m.integ : [{}];
   const cars = [...new Set([...CARRERAS, ...DB.mypes.map(x => x.carrera).filter(Boolean)])];
   const secObj = () => getSecs().find(x => x.id === (m?.sec || base?.sec));
-  const row = i => `<div class="integ"><input name="in" placeholder="Nombre completo" value="${esc(i.nombre)}"><input name="id" placeholder="DNI" inputmode="numeric" value="${esc(i.dni)}"><input name="it" placeholder="Teléfono" value="${esc(i.tel)}"><input name="ic" placeholder="Correo" value="${esc(i.correo)}"><button type="button" class="btn sm danger" data-rm>×</button></div>`;
   const catalogo = new Map();
   (DB.empresas || []).forEach(e => catalogo.set(e.ruc, { ruc: e.ruc, mype: e.nombre, sector: e.sector || "", correoEmp: e.correo || "", telEmp: e.tel || "", empresario: "" }));
   DB.mypes.forEach(x => { if (x.ruc) catalogo.set(x.ruc, { ...(catalogo.get(x.ruc) || {}), ruc: x.ruc, mype: x.mype, sector: x.sector || catalogo.get(x.ruc)?.sector || "", correoEmp: x.correoEmp || catalogo.get(x.ruc)?.correoEmp || "", telEmp: x.telEmp || catalogo.get(x.ruc)?.telEmp || "", empresario: x.empresario || "" }); });
   const lista = [...catalogo.values()].sort((a, b) => (a.mype || "").localeCompare(b.mype || ""));
-  const ov = modal(m ? "Editar MYPE" : "Agregar MYPE / equipo", `${m ? "" : `<label class="field full" style="margin-bottom:12px">Buscar MYPE en el listado (nombre o RUC) y se completan los datos<input id="mBuscar" list="mLista" placeholder="Escribe para buscar…" autocomplete="off"><datalist id="mLista">${lista.map(e => `<option value="${esc(e.mype)} - ${esc(e.ruc)}"></option>`).join("")}</datalist></label>`}<div class="grid">
+  const ov = modal(m ? "Editar datos de la MYPE" : "Agregar MYPE / equipo", `${m ? "" : `<label class="field full" style="margin-bottom:12px">Buscar MYPE en el listado (nombre o RUC) y se completan los datos<input id="mBuscar" list="mLista" placeholder="Escribe para buscar…" autocomplete="off"><datalist id="mLista">${lista.map(e => `<option value="${esc(e.mype)} - ${esc(e.ruc)}"></option>`).join("")}</datalist></label>`}<div class="grid">
     <label class="field">Ciclo<select name="ciclo" required><option value="">- Elige -</option>${["II", "IV", "VI"].map(c => `<option ${(m?.ciclo || secObj()?.ciclo) === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
     <label class="field">Asesoría<select name="asesoria">${ASES.map(a => `<option ${m?.asesoria === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
     <label class="field">Carrera<select name="carrera" data-car><option value="">- Elige -</option>${cars.map(c => `<option ${m?.carrera === c ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="__otra">+ Otra carrera…</option></select></label>
@@ -566,56 +593,26 @@ function mypeForm(m, base) {
     ${inp("RUC", "ruc", m?.ruc, "inputmode=numeric maxlength=11 required")}
     ${inp("Denominación de la MYPE", "mype", m?.mype, "required full")}${inp("Representante / empresario", "empresario", m?.empresario)}
     ${inp("Correo del empresario", "correoEmp", m?.correoEmp, "type=email")}${inp("Teléfono del empresario", "telEmp", m?.telEmp)}
-    ${inp("Sector", "sector", m?.sector)}<input type="hidden" name="link" value="${esc(m?.link)}">
-    <label class="field full">Mejor trabajo: elige UNA forma de entregarlo<select name="mtipo" data-mtipo><option value="archivo">Adjuntar archivo (PDF o Word, máx. 15 MB)</option><option value="link" ${m?.link && !/drive\.google\.com\/file\/d\/[^/]+\/view\?usp=drivesdk/.test(m.link) ? "selected" : ""}>Pegar enlace de Drive (debe ser público)</option></select></label>
-    <div class="field full" data-march style="grid-column:1/-1"><span>${CONFIG.driveUrl ? "Se guarda en la carpeta de Drive. " : ""}${m?.link ? `Actual: <a href="${esc(m.link)}" target="_blank" rel="noopener">ver archivo ↗</a>` : "Aún no hay archivo."}</span>
-      <input type="file" id="infFile" accept=".pdf,.doc,.docx"><small id="infName" style="color:var(--ink)"></small>
-      <span><button type="button" class="btn sm" id="infUp">Subir archivo</button> <span id="infState" style="font-size:.8rem"></span></span></div>
-    <label class="field full" data-mlink hidden>Enlace público de Drive (Compartir, "Cualquier persona con el enlace", Lector)<input name="linkUrl" type="url" placeholder="https://drive.google.com/…" value="${esc(m?.link)}"></label>
+    ${inp("Sector", "sector", m?.sector)}
     <label class="field full">Observación / comentario<textarea name="obs" rows="2">${esc(m?.obs)}</textarea></label></div>
-    <h3 style="margin:16px 0 8px;font-size:.95rem">Integrantes del equipo</h3><div id="irows">${integ.map(row).join("")}</div><button type="button" class="btn sm" id="addI">+ Integrante</button>`,
+    ${m ? "" : `<p class="sub" style="margin:10px 0 0">Después de guardar, pulsa «Agregar datos» para elegir a los estudiantes (paso 3) y cargar el mejor trabajo (paso 4).</p>`}`,
   async fd => {
-    const n = fd.getAll("in"), d = fd.getAll("id"), t = fd.getAll("it"), c = fd.getAll("ic");
-    const o = {}; ["ciclo", "asesoria", "carrera", "ruc", "mype", "empresario", "correoEmp", "telEmp", "sector", "link", "obs"].forEach(k => o[k] = (fd.get(k) || "").trim());
+    const o = {}; ["ciclo", "asesoria", "carrera", "ruc", "mype", "empresario", "correoEmp", "telEmp", "sector", "obs"].forEach(k => o[k] = (fd.get(k) || "").trim());
     o.mype = tc(o.mype); o.empresario = tc(o.empresario);
-    if (fd.get("mtipo") === "link") { o.link = (fd.get("linkUrl") || "").trim(); if (o.link && !/^https:\/\//i.test(o.link)) { toast(ERR.enlace_invalido); return false; } }
     if (fd.get("carrera") === "__otra") o.carrera = (fd.get("carreraOtra") || "").trim();
-    o.integ = n.map((x, i) => ({ nombre: tc(x), dni: d[i].trim(), tel: t[i].trim(), correo: c[i].trim() })).filter(i => i.nombre || i.dni);
-    if (m?.link && o.link !== m.link && !ov._subido) await borrarArchivo(m.sec, m.link);
+    o.link = m?.link || ""; o.integ = m?.integ || [];
     await call("efsrt_save_mype", { p_m: m ? { id: m.id, sec: m.sec, ...o } : { sec: base.sec, ...o } });
-    if (o.link && /^https:\/\//i.test(o.link) && o.link !== (m?.link || "")) await call("efsrt_save_trabajo", { p_sec: m?.sec || base.sec, p_tipo: "link", p_ref: o.link, p_nombre: "Mejor trabajo" });
     toast("Guardado"); await reload();
   });
-  const prev = () => {
-    const fl = $("#infFile", ov).files[0], ext = fl ? (fl.name.split(".").pop() || "pdf").toLowerCase() : "pdf";
-    const nm = nombreArchivo("MejorTrabajo", secObj(), $('[name="asesoria"]', ov).value, $('[name="mype"]', ov).value, docByKey(secObj()?.doc)?.name, ext);
-    $("#infName", ov).textContent = "Se guardará como: " + nm; return nm;
-  };
-  prev();
-  ov.oninput = prev;
-  const vis = () => { const l = $("[data-mtipo]", ov).value === "link"; $("[data-march]", ov).hidden = l; $("[data-mlink]", ov).hidden = !l; }; vis();
   ov.addEventListener("input", e => {
     if (e.target.id !== "mBuscar") return;
     const v = e.target.value, ruc = (v.match(/(\d{8,11})\s*$/) || [])[1], e0 = ruc && catalogo.get(ruc);
     if (!e0 || !v.includes(" - ")) return;
     const set = (n, x) => { const el = $(`[name="${n}"]`, ov); if (el && x) el.value = x; };
     set("ruc", e0.ruc); set("mype", tc(e0.mype || "")); set("empresario", tc(e0.empresario || "")); set("correoEmp", e0.correoEmp); set("telEmp", e0.telEmp); set("sector", e0.sector);
-    prev(); toast("Datos completados");
+    toast("Datos completados");
   });
-  ov.onchange = e => { if (e.target.matches("[data-mtipo]")) vis(); if (e.target.matches("[data-car]")) $("#carOtra", ov).hidden = e.target.value !== "__otra"; prev(); };
-  ov.onclick = async e => {
-    if (e.target.id === "addI") $("#irows", ov).insertAdjacentHTML("beforeend", row({}));
-    if (e.target.matches("[data-rm]")) e.target.closest(".integ").remove();
-    if (e.target.id === "infUp") {
-      const fl = $("#infFile", ov).files[0], st = $("#infState", ov);
-      if (!fl) return toast("Elige un archivo.");
-      if (!secObj()) return toast("Esta MYPE no tiene sección.");
-      e.target.disabled = true; st.textContent = "Subiendo…";
-      try { const r = await subirArchivo(fl, secObj().id, prev(), trabajoActual(secObj().id)); ov._subido = true; $('[name="link"]', ov).value = r.url; st.textContent = "Archivo guardado ✓ (recuerda pulsar Guardar)"; toast("Archivo subido"); }
-      catch (x) { st.textContent = ""; fail(x); }
-      e.target.disabled = false;
-    }
-  };
+  ov.onchange = e => { if (e.target.matches("[data-car]")) $("#carOtra", ov).hidden = e.target.value !== "__otra"; };
 }
 
 boot();
@@ -708,15 +705,15 @@ function guiaPasos() {
   if (DB.role === "admin") return [
     { id: "doc", t: "Elegir docente", ok: hayM || S.sel.size > 0, tab: "docs", sel: "#q", d: "Busca al docente (NRC, nombre, apellido o sección) y marca su casilla. Puedes marcar varios a la vez." },
     { id: "mype", t: "Asignar MYPE", ok: hayM, tab: "docs", sel: "#asg", d: "Pulsa «Asignar MYPE». Primero eliges la asesoría; luego escribes para filtrar y marcas la(s) MYPE. Sus datos son editables." },
-    { id: "trab", t: "Adjuntar el mejor trabajo", ok: trab, tab: "regs", sel: "[data-e]", d: "Pulsa «Editar» en la MYPE y adjunta el mejor trabajo: sube el archivo O pega el enlace público de Drive (uno solo por sección)." },
-    { id: "est", t: "Elegir mejores estudiantes", ok: est, tab: "regs", sel: "[data-est]", d: "Pulsa «Estudiantes» y marca a los mejores. Si falta alguno, agrégalo con el botón «+ Agregar estudiante»." },
+    { id: "est", t: "Elegir estudiantes", ok: est, tab: "regs", sel: "[data-datos]", d: "En «Agregar datos» pulsa «Elegir / agregar estudiantes» y marca a los mejores. Si falta alguno, agrégalo ahí mismo." },
+    { id: "trab", t: "Adjuntar el mejor trabajo", ok: trab, tab: "regs", sel: "[data-datos]", d: "Pulsa «Agregar datos» en la MYPE. Ahí eliges a los estudiantes (paso 3) y adjuntas el mejor trabajo (paso 4): sube el archivo O pega el enlace público de Drive." },
     { id: "fin", t: "Sincronizar con las hojas", ok: false, tab: "regs", sel: "#e5", d: "Pulsa «Sincronizar con las hojas de Google». ¡Con esto terminaste el recorrido!" }];
   const d = docByKey(DB.me) || {};
   return [
     { id: "datos", t: "Revisa tus datos", ok: !!(d.correo && d.tel), sel: "#mf", d: "Confirma que tu correo y teléfono estén correctos y pulsa «Guardar mis datos»." },
     { id: "mype", t: "Agrega tu MYPE", ok: hayM, sel: "[data-add]", d: "En tu sección pulsa «+ Agregar MYPE» y completa los datos de la empresa y del equipo." },
-    { id: "trab", t: "Adjunta el mejor trabajo", ok: trab, sel: "[data-trab]", d: "Sube el archivo (PDF o Word) O pega el enlace público de Drive. Solo hay un mejor trabajo por sección." },
-    { id: "est", t: "Elige a los mejores estudiantes", ok: est, sel: "[data-mej]", d: "Pulsa «Elegir mejores» y marca a los mejores estudiantes. Si falta alguno, agrégalo ahí mismo." },
+    { id: "est", t: "Elige a los mejores estudiantes", ok: est, sel: "[data-mej]", d: "Pulsa «Elegir / agregar estudiantes» y marca a los mejores estudiantes. Si falta alguno, agrégalo ahí mismo." },
+    { id: "trab", t: "Adjunta el mejor trabajo", ok: trab, sel: "[data-datos]", d: "Pulsa «Agregar datos» (o baja al paso 4): sube el archivo (PDF o Word) O pega el enlace público de Drive. Solo hay un mejor trabajo por sección." },
     { id: "fin", t: "¡Listo!", ok: false, sel: "", d: "Tu información está completa. Puedes volver cuando quieras para cambiar algo." }];
 }
 function guiaActualizar() {
@@ -786,3 +783,112 @@ function compartir() {
   ov.querySelector("[data-x]").textContent = "Cerrar";
 }
 document.addEventListener("click", e => { if (e.target.closest("#qrBtn")) compartir(); });
+
+// ---------- Orden de trabajo: 1 Docente - 2 MYPE - 3 Estudiantes - 4 Mejor trabajo (con semáforo por MYPE) ----------
+const DRIVE_CARPETA = "https://drive.google.com/drive/folders/19ub_2x60bkBK6uwB3tDb0v_VumCy92B_";
+function estadoSec(secId) {
+  const ex = DB.extra[secId] || {};
+  const mype = DB.mypes.some(m => m.sec === secId), est = (ex.estSel || []).length > 0, trab = !!trabajoActual(secId);
+  const falta = [];
+  if (!mype) falta.push("Paso 2: agregar la MYPE");
+  if (!est) falta.push("Paso 3: elegir los estudiantes");
+  if (!trab) falta.push("Paso 4: adjuntar el mejor trabajo");
+  const k = !mype ? "" : (est && trab) ? "g" : (!est && !trab) ? "r" : "y";
+  return { mype, est, trab, falta, k, txt: k === "g" ? "REGISTRADO" : k === "y" ? "EN PROCESO" : k === "r" ? "PENDIENTE" : "" };
+}
+const ledHtml = secId => { const e = estadoSec(secId); return e.k ? `<span class="led ${e.k}" title="${esc(e.falta.join(" - ") || "Todo registrado")}"><i></i>${e.txt}</span>` : ""; };
+// avisa si se intenta un paso sin haber hecho los anteriores (devuelve true si debe detenerse)
+function bloquea(secId, paso) {
+  const e = estadoSec(secId);
+  const m = !e.mype ? "Primero agrega la MYPE (paso 2)." : (paso >= 4 && !e.est) ? "Primero elige a los estudiantes (paso 3)." : "";
+  if (m) { alert(m); return true; }
+  return false;
+}
+const estudiantesTags = secId => ((DB.extra[secId] || {}).estSel || []).map(x => `<span class="tag ok">${esc(tc(x.nombre))} <button type="button" class="xq" data-qest="${esc(secId)}|${esc(x.codigo)}" title="Quitar este estudiante">×</button></span>`).join("") || `<span>Aún no elegiste estudiantes.</span>`;
+function trabajoBloque(secId) {
+  const url = trabajoActual(secId), ex = DB.extra[secId] || {};
+  return `<div class="meta">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(ex.nombre || "Ver trabajo")} ↗</a><span>${ex.tipo === "archivo" ? "Archivo" : "Enlace"}</span>` : `<span>Aún no hay trabajo adjunto.</span>`}</div>
+    <form data-trab="${esc(secId)}" class="grid" style="margin-top:8px">
+      <label class="field full">Cómo quieres adjuntarlo (solo uno por sección)<select name="tipo" data-ttipo><option value="archivo">Subir archivo (PDF o Word, máx. 15 MB)${CONFIG.driveUrl ? " - se guarda en el Drive" : ""}</option><option value="link">Enlace de Google Drive (debe ser público)</option></select></label>
+      <label class="field full" data-tfile><input type="file" name="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
+      <div data-tlink hidden style="grid-column:1/-1"><label class="field">Enlace<input type="url" name="url" placeholder="https://drive.google.com/…"></label>
+        <label class="check" style="margin-top:8px;font-size:.85rem;color:var(--ink)"><input type="checkbox" name="pub"> Confirmo que el enlace es público: Compartir, "Cualquier persona con el enlace", Lector.</label></div>
+      <div class="field full"><span><button class="btn sm primary">${url ? "Reemplazar trabajo" : "Guardar trabajo"}</button> ${url ? `<button type="button" class="btn sm danger" data-tdel="${esc(secId)}">Quitar trabajo</button>` : ""}</span></div></form>`;
+}
+async function guardarTrabajoForm(f) {
+  const sec = f.dataset.trab; if (bloquea(sec, 4)) return false;
+  const tipo = f.elements.tipo.value;
+  if (tipo === "link") {
+    const u = f.elements.url.value.trim();
+    if (!/^https:\/\//i.test(u)) throw new Error(ERR.enlace_invalido);
+    if (!f.elements.pub.checked) throw new Error("Confirma que el enlace es público.");
+    if (trabajoActual(sec) && trabajoActual(sec) !== u) await borrarArchivo(sec, trabajoActual(sec));
+    await call("efsrt_save_trabajo", { p_sec: sec, p_tipo: "link", p_ref: u, p_nombre: "Enlace del trabajo" });
+  } else {
+    const file = f.elements.file.files[0]; if (!file) throw new Error("Elige un archivo.");
+    const ext = (file.name.split(".").pop() || "").toLowerCase(), so = getSecs().find(x => x.id === sec), mp = DB.mypes.find(x => x.sec === sec);
+    const nm = nombreArchivo("", so, mp?.asesoria || "", mp?.mype, docByKey(so?.doc)?.name, ext);
+    const r = await subirArchivo(file, sec, nm, trabajoActual(sec));
+    await call("efsrt_save_trabajo", { p_sec: sec, p_tipo: "link", p_ref: r.url, p_nombre: r.nombre });
+  }
+  toast("Trabajo guardado"); return true;
+}
+async function quitarEstudiante(secId, codigo) {
+  const ex = DB.extra[secId] || {}, est = (ex.estSel || []).filter(x => x.codigo !== codigo).map(x => ({ codigo: x.codigo, nombre: x.nombre }));
+  await call("efsrt_save_mejores", { p_sec: secId, p_est: est, p_grupo: est.length ? (ex.grupo || "") : "", p_trab: null });
+}
+
+// "Agregar datos" de una MYPE: (opcional) editar datos, paso 3 estudiantes y paso 4 mejor trabajo
+function datosMype(mid) {
+  if (!DB.mypes.find(x => x.id === mid)) return;
+  const adm = DB.role === "admin";
+  const ov = document.createElement("div"); ov.className = "ov";
+  ov.innerHTML = `<div class="modal"><div id="dm"></div></div>`;
+  document.body.appendChild(ov);
+  const cerrar = () => { ov.remove(); document.removeEventListener("efsrt-recargado", pintar); };
+  function pintar() {
+    if (!ov.isConnected) return document.removeEventListener("efsrt-recargado", pintar);
+    const m = DB.mypes.find(x => x.id === mid); if (!m) return cerrar();
+    const s = getSecs().find(x => x.id === m.sec) || {}, d = docByKey(m.doc) || {}, e = estadoSec(m.sec);
+    ov.querySelector("#dm").innerHTML = `<div class="row" style="margin:0 0 6px"><h2 style="margin:0">Agregar datos</h2>${ledHtml(m.sec)}</div>
+      <p class="sub" style="margin:0 0 10px"><b>${esc(m.mype)}</b> - RUC ${esc(m.ruc)} - ${esc(d.name || "")} - NRC ${esc(s.nrc || "")} - ${esc(s.seccion || "")}</p>
+      ${e.falta.length ? `<div class="warnbox">Falta: ${esc(e.falta.join(" - "))}</div>` : `<div class="okbox">Todo registrado.</div>`}
+      <details class="opc"><summary>Editar datos (opcional)</summary><div class="chips" style="margin-top:8px"><button type="button" class="btn sm" data-acc="mype">Editar datos de la MYPE</button>${adm && d.key ? `<button type="button" class="btn sm" data-acc="doc">Editar datos del docente</button>` : ""}</div></details>
+      <div class="paso"><div class="ph"><span class="n">3</span><b>Estudiantes</b></div><div class="meta">${estudiantesTags(m.sec)}</div>
+        <p style="margin:8px 0 0"><button type="button" class="btn sm primary" data-acc="est">Elegir / agregar estudiantes</button></p></div>
+      <div class="paso ${e.est ? "" : "bloq"}"><div class="ph"><span class="n">4</span><b>Mejor trabajo</b></div>${trabajoBloque(m.sec)}</div>
+      <div class="acts"><button type="button" class="btn" data-x>Cerrar</button></div>`;
+  }
+  ov.onmousedown = e => { if (e.target === ov) cerrar(); };
+  ov.addEventListener("click", e => {
+    if (e.target.closest("[data-x]")) return cerrar();
+    const a = e.target.closest("[data-acc]"); if (!a) return;
+    const m = DB.mypes.find(x => x.id === mid); if (!m) return;
+    if (a.dataset.acc === "est") { if (!bloquea(m.sec, 3)) elegirMejores(m.sec); }
+    if (a.dataset.acc === "mype") { cerrar(); mypeForm(m, null); }
+    if (a.dataset.acc === "doc") { const d = docByKey(m.doc); if (d) { cerrar(); editDoc(d); } }
+  });
+  document.addEventListener("efsrt-recargado", pintar);
+  pintar();
+}
+
+// acciones comunes (tarjetas del docente, Registros y el cuadro "Agregar datos")
+document.addEventListener("change", e => {
+  const s = e.target.closest("[data-ttipo]"); if (!s) return;
+  const f = s.closest("form"), l = s.value === "link"; f.querySelector("[data-tfile]").hidden = l; f.querySelector("[data-tlink]").hidden = !l;
+});
+document.addEventListener("submit", async e => {
+  const f = e.target.closest("form[data-trab]"); if (!f) return;
+  e.preventDefault(); const btn = e.submitter; if (btn) btn.disabled = true;
+  try { if ((await guardarTrabajoForm(f)) !== false) await reload(); } catch (x) { fail(x); }
+  if (btn) btn.disabled = false;
+}, true);
+document.addEventListener("click", async e => {
+  const q = e.target.closest("[data-qest]");
+  if (q) { const [sec, cod] = q.dataset.qest.split("|"); if (!confirm("¿Quitar a este estudiante de los mejores?")) return;
+    try { await quitarEstudiante(sec, cod); toast("Estudiante quitado"); await reload(); } catch (x) { fail(x); } return; }
+  const t = e.target.closest("[data-tdel]");
+  if (t) { if (!confirm("¿Quitar el trabajo adjunto? También se borra del Drive.")) return;
+    try { await borrarArchivo(t.dataset.tdel, trabajoActual(t.dataset.tdel)); await call("efsrt_save_trabajo", { p_sec: t.dataset.tdel, p_tipo: "quitar" }); toast("Trabajo quitado"); await reload(); } catch (x) { fail(x); } return; }
+  const d = e.target.closest("[data-datos]"); if (d) datosMype(d.dataset.datos);
+});

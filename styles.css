@@ -168,3 +168,29 @@ a.tag.mp:hover{background:#2a2e38}
 @keyframes guiaPulso{50%{outline-offset:8px;outline-color:var(--lime-d)}}
 #guiaBtn.on{background:var(--lime)}
 @media(max-width:700px){#guiaBtn{padding:4px 9px}}
+
+/* orden de trabajo (pasos), semáforo y avisos */
+.orden{margin:10px 0 0;font-size:.82rem;color:var(--muted)}
+.paso{border:1.5px solid var(--line);border-radius:16px;padding:10px 14px;margin-top:12px;background:#fff}
+.paso.bloq{opacity:.6}
+.paso .ph{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.paso .ph .btn{margin-left:auto}
+.paso .n{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--lime);font-weight:700;font-size:.85rem}
+.led{display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:.72rem;letter-spacing:.03em;border:1.5px solid var(--line);border-radius:999px;padding:2px 11px 2px 8px;background:#fff;white-space:nowrap}
+.led i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.led.r i{background:#e5484d;box-shadow:0 0 7px #e5484d}
+.led.y i{background:#f5b800;box-shadow:0 0 7px #f5b800}
+.led.g i{background:#22b14c;box-shadow:0 0 7px #22b14c}
+.warnbox{background:var(--warn);border:1.5px solid var(--line);border-radius:12px;padding:7px 12px;margin-top:10px;font-size:.85rem;font-weight:500}
+.okbox{background:var(--lime-soft);border:1.5px solid var(--line);border-radius:12px;padding:7px 12px;margin-top:10px;font-size:.85rem;font-weight:500}
+.xq{border:0;background:transparent;cursor:pointer;font-weight:700;font-size:1rem;line-height:1;padding:0 0 0 4px;color:var(--ink)}
+.xq:hover{color:var(--bad)}
+details.opc{margin-top:12px;border:1.5px dashed var(--line);border-radius:14px;padding:8px 14px;background:#fff}
+details.opc summary{cursor:pointer;font-weight:600;font-size:.9rem}
+
+/* hojas editables */
+.sheethint{margin:6px 4px 8px;font-size:.8rem;color:var(--muted)}
+.sheettbl td.ed{background:#fbffe9;cursor:text}
+.sheettbl td.ed:hover{background:var(--lime-soft)}
+.sheettbl td.ed:focus{outline:2.5px solid var(--ink);outline-offset:-2px;background:#fff}
+.sheettbl td.ed.guardando{opacity:.55}
