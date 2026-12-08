@@ -6,7 +6,7 @@ const ASES = ["Tributaria", "Finanzas Aplicadas", "Mapeo de Procesos", "Mejora d
 const ERR = { archivo_invalido: "Archivo no válido. Sube un PDF o Word (máx. 15 MB).", enlace_invalido: "Escribe un enlace que empiece con https://", tiene_mypes: "Este docente tiene MYPE asignadas. Elimínalas primero en la pestaña Registros.", dni_no_registrado: "DNI no registrado. Pide a tu monitor que te agregue.", dni_invalido: "Escribe tu DNI.", demasiados_intentos: "Demasiados intentos. Espera unos minutos.", sin_permiso: "No tienes permiso para esa acción." };
 
 // ---------- Conexión ----------
-let token = localStorage.getItem("efsrt_token") || "";
+let token = localStorage.getItem("efsrt_token") || ""; if (!/^[0-9a-f-]{36}$/i.test(token)) { token = ""; localStorage.removeItem("efsrt_token"); }
 let DB = { docentes: [], secciones: [], monitores: [], mypes: [], extra: {}, role: "", me: "" };
 
 async function rpc(fn, args = {}) {
