@@ -310,7 +310,7 @@ function tabRegs() {
   $("#body").innerHTML = `<div class="panel"><h2>Registros de docentes</h2><p class="sub">Lo que los docentes (o tú) cargan por sección. Exporta en el formato de tus hojas de Google.</p>
     <div class="searchbox"><input id="rq" type="search" placeholder="Buscar docente, MYPE, RUC, sección…" value="${esc(S.rq)}"></div>
     <div class="bigbtns"><button class="bigbtn" id="e1"><b>BBDD DOCENTES ALUMNOS MYPE</b><span>Ver la base de datos completa ↗</span></button><button class="bigbtn" id="e2"><b>REPORTE</b><span>Ver el reporte completo ↗</span></button></div>
-    <div class="chips"><button class="btn sm primary" id="e4">Ver estudiantes (editar)</button><button class="btn sm" id="e3">Ver mejores (estudiante/trabajo)</button></div>
+    <div class="chips"><button class="btn sm primary" id="e4">Ver estudiantes (editar)</button><button class="btn sm" id="e5" title="Envía al panel lo que editaste en las hojas de Google y actualiza las hojas con lo último del panel">🔄 Sincronizar con las hojas de Google</button><a class="btn sm" href="https://docs.google.com/spreadsheets/d/1qRhEpBrCdn1yYY3UVHKP1N3_Tj3_9gGRFtczVNM6b1M/edit" target="_blank" rel="noopener">Abrir hoja BBDD ↗</a><a class="btn sm" href="https://docs.google.com/spreadsheets/d/16DRB32bvXVJHcU9y9RAqx9GuswZuHS7dFj2tLH5ifCE/edit" target="_blank" rel="noopener">Abrir hoja REPORTE ↗</a><button class="btn sm" id="e3">Ver mejores (estudiante/trabajo)</button></div>
     <ul class="list" id="rl"></ul></div>`;
   const list = () => DB.mypes.filter(m => !S.rq || norm([docs[m.doc]?.name, m.mype, m.ruc, m.empresario, secs[m.sec]?.seccion, secs[m.sec]?.nrc].join(" ")).includes(norm(S.rq)));
   const paint = () => {
@@ -338,6 +338,16 @@ function tabRegs() {
     ov.querySelector("[data-xls]").onclick = () => downloadXls(archivo, tabla);
   };
   $("#e4").onclick = () => { S.tab = "ests"; render(); };
+  $("#e5").onclick = async e => {
+    if (!CONFIG.driveUrl) return toast("Falta conectar las hojas (config.js).");
+    const b = e.currentTarget; b.disabled = true; b.textContent = "Sincronizando…";
+    try {
+      const res = await fetch(CONFIG.driveUrl, { method: "POST", body: JSON.stringify({ accion: "sync", token }) });
+      const j = await res.json().catch(() => ({}));
+      if (!j.ok) throw new Error(j.error === "ocupado" ? "Hay otra sincronización en curso, intenta en unos segundos." : "No se pudo sincronizar" + (j.error ? ": " + j.error : "."));
+      ESTS = null; toast(j.aplicados ? `Listo: ${j.aplicados} cambio(s) de las hojas pasaron al panel.` : "Listo: hojas y panel al día."); await reload();
+    } catch (x) { fail(x); b.disabled = false; b.textContent = "🔄 Sincronizar con las hojas de Google"; }
+  };
   $("#e1").onclick = () => {
     const H = ["N°", "Integrantes Equipo Representante", "DNI", "Teléfono", "Correo", "CICLO", "ASESORÍA", "RUC", "Representante de Mype", "Denominación de MYPE", "CORREO EMPRESARIO", "TELEFONO EMPRESARIO", "Docente", "DNI", "Teléfono", "Correo"];
     let n = 0; const rows = DB.mypes.flatMap(m => { const d = docs[m.doc] || {}; return ((m.integ || []).length ? m.integ : ((DB.extra[m.sec]?.estSel || []).length ? DB.extra[m.sec].estSel.map(x => ({ nombre: tc(x.nombre), dni: x.dni, tel: x.tel, correo: x.correo })) : [{}])).map(i => [++n, i.nombre, i.dni, i.tel, i.correo, m.ciclo || secs[m.sec]?.ciclo, m.asesoria, m.ruc, m.empresario, m.mype, m.correoEmp, m.telEmp, d.name, d.dni, d.tel, d.correo]); });
