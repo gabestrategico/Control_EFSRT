@@ -9,3 +9,4 @@ supabase/11_fusion_manual.sql
 supabase/15_nombres_oficiales.sql
 supabase/20_corregir_correos_y_editar.sql
 supabase/22_sync_hojas.sql
+supabase/25_ptc_faltantes.sql

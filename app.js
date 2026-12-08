@@ -119,8 +119,24 @@ function renderLogin(err = "") {
     e.preventDefault();
     const btn = e.submitter; btn.disabled = true;
     try {
-      const r = await rpc("efsrt_login", { p_dni: $("#dni").value });
+      const dni = $("#dni").value;
+      let r = await rpc("efsrt_login", { p_dni: dni });
       if (r.error) { $("#err").textContent = ERR[r.error] || r.error; btn.disabled = false; return; }
+      if (r.opciones) {
+        $("#app").innerHTML = `<div class="login"><div class="panel"><div class="brand" style="margin-bottom:10px"><span class="logo">E</span><div><h1>Hola, ${esc(r.name)}</h1><p>${esc(r.rol || "")} y docente</p></div></div>
+          <p class="note" style="margin:0 0 12px">¿Cómo quieres ingresar?</p>
+          <button class="btn primary" id="m-doc" style="width:100%;margin-bottom:8px">Ingresar como docente (solo mis secciones)</button>
+          <button class="btn" id="m-adm" style="width:100%">Acceso total</button><p class="err" id="err"></p></div></div>`;
+        const ir = async modo => {
+          try {
+            const q = await rpc("efsrt_login", { p_dni: dni, p_modo: modo });
+            if (q.error) { $("#err").textContent = ERR[q.error] || q.error; return; }
+            token = q.token; localStorage.setItem("efsrt_token", token); boot();
+          } catch (x) { $("#err").textContent = x.message; }
+        };
+        $("#m-doc").onclick = () => ir("doc"); $("#m-adm").onclick = () => ir("admin");
+        return;
+      }
       token = r.token; localStorage.setItem("efsrt_token", token); boot();
     } catch (x) { $("#err").textContent = x.message; btn.disabled = false; }
   };
@@ -132,9 +148,21 @@ async function logout(silent) {
 
 function shell(name, role, inner) {
   $("#app").innerHTML = `<header class="topbar"><div class="brand"><span class="logo">E</span><div><h1>Control EFSRT</h1><p>Panel de docentes</p></div></div>
-    <div class="who"><div><b>${esc(name)}</b><small>${esc(role)}</small></div><button class="btn" id="out">Salir</button></div></header>
+    <div class="who"><div><b>${esc(name)}</b><small>${esc(role)}</small></div><button class="btn sm" id="guiaBtn" title="Te va diciendo qué hacer en cada paso">🧭 Modo guiado</button><button class="btn" id="out">Salir</button></div></header>
     <main class="wrap">${inner}</main><div class="bar" id="bar" hidden></div>`;
   $("#out").onclick = () => logout();
+  rpc("efsrt_dual", { p_token: token }).then(o => {
+    const out = $("#out"); if (!o || !out || $("#vistaBtn")) return;
+    const b = document.createElement("button"); b.className = "btn sm"; b.id = "vistaBtn";
+    b.textContent = o === "doc" ? "Ver como docente" : "Acceso total";
+    b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await rpc("efsrt_cambiar_vista", { p_token: token }); if (r.error) throw new Error(r.error);
+        token = r.token; localStorage.setItem("efsrt_token", token); S.tab = "docs"; S.sel.clear(); boot(); }
+      catch (x) { b.disabled = false; alert(x.message); }
+    };
+    out.before(b);
+  }).catch(() => {});
 }
 
 async function boot() {
@@ -144,14 +172,14 @@ async function boot() {
   render();
 }
 function render() {
-  if (DB.role === "admin") { const m = DB.monitores.find(x => x.id === DB.me); return renderAdmin(m || { name: "Monitor", rol: "" }); }
+  if (DB.role === "admin") { const m = DB.monitores.find(x => x.id === DB.me); return renderAdmin(m || { name: "PTC", rol: "PTC" }); }
   const d = docByKey(DB.me); renderDoc(d || { key: DB.me, name: "Docente", correo: "", tel: "" });
 }
 async function reload() { try { await refresh(); render(); } catch (e) { fail(e); } }
 
 // ---------- Vista monitor / PTC ----------
 function renderAdmin(me) {
-  const tabs = [["docs", "Docentes"], ["regs", `Registros (${DB.mypes.length})`], ["ests", "Estudiantes"], ["mons", "Monitores y PTC"]];
+  const tabs = [["docs", "Docentes"], ["regs", `Registros (${DB.mypes.length})`], ["ests", "Estudiantes"], ["mons", "PTC"]];
   shell(me.name, me.rol, `<div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("")}</div><div id="body"></div>`);
   document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; S.sel.clear(); renderAdmin(me); });
   ({ docs: tabDocs, regs: tabRegs, ests: tabEsts, mons: tabMons })[S.tab]();
@@ -407,13 +435,13 @@ async function tabEsts() {
 // Monitores y PTC
 function tabMons() {
   const ms = getMons();
-  $("#body").innerHTML = `<div class="panel"><h2>Monitores y PTC</h2><p class="sub">Pueden ingresar con su DNI y ver a todos los docentes. Completa los DNI y correos que falten.</p>
+  $("#body").innerHTML = `<div class="panel"><h2>PTC</h2><p class="sub">Pueden ingresar con su DNI y ver a todos los docentes. Completa los DNI y correos que falten.</p>
     <div class="toolbar"><span class="count">${ms.length} personas</span><button class="btn sm primary" id="addM">+ Agregar</button></div>
     <ul class="list">${ms.map(m => `<li class="card"><div class="main"><div class="name">${esc(m.name)} <span class="tag">${esc(m.rol)}</span></div>
       <div class="meta">${m.correo ? `<a href="mailto:${esc(m.correo)}">${esc(m.correo)}</a>` : `<span class="tag warn">Sin correo</span>`}${m.dni ? `<span>DNI ${esc(m.dni)}</span>` : m.hasDni ? `<span class="tag ok">DNI registrado</span>` : `<span class="tag warn">Falta DNI (no puede ingresar)</span>`}</div></div>
       <button class="btn sm" data-m="${m.id}">Editar</button></li>`).join("")}</ul></div>`;
   const form = m => modal(m ? "Editar" : "Agregar monitor / PTC", `<div class="grid">${inp("Nombre", "name", m?.name, "required full")}
-    <label class="field">Rol<select name="rol"><option ${m?.rol === "Monitor" ? "selected" : ""}>Monitor</option><option ${m?.rol === "PTC" ? "selected" : ""}>PTC</option></select></label>${inp("Correo", "correo", m?.correo, "type=email")}
+    <label class="field">Rol<select name="rol"><option ${m?.rol === "PTC" ? "selected" : ""}>PTC</option></select></label>${inp("Correo", "correo", m?.correo, "type=email")}
     ${inp("DNI", "dni", m?.dni, "inputmode=numeric maxlength=12 full")}</div>`, async fd => {
     const dni = (fd.get("dni") || "").replace(/\D/g, "");
     if (dni && dni.length < 6) { toast("DNI inválido"); return false; }
@@ -657,3 +685,73 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-est]"); if (!b) return;
   e.stopPropagation(); e.preventDefault(); elegirMejores(b.dataset.est);
 }, true);
+
+// ---------- Modo guiado (opcional): te dice qué hacer en cada paso y resalta dónde ----------
+let GUIA = localStorage.getItem("efsrt_guia") === "1";
+const GUIA_SALTO = new Set(), GUIA_VISTO = { k: "" };
+let guiaDestino = null, guiaTimer;
+function guiaPasos() {
+  const ex = Object.values(DB.extra || {}), hayM = DB.mypes.length > 0;
+  const trab = ex.some(x => trabajoUrl(x)) || DB.mypes.some(m => safeUrl(m.link)), est = ex.some(x => (x.estSel || []).length);
+  if (DB.role === "admin") return [
+    { id: "doc", t: "Elegir docente", ok: hayM || S.sel.size > 0, tab: "docs", sel: "#q", d: "Busca al docente (NRC, nombre, apellido o sección) y marca su casilla. Puedes marcar varios a la vez." },
+    { id: "mype", t: "Asignar MYPE", ok: hayM, tab: "docs", sel: "#asg", d: "Pulsa «Asignar MYPE». Primero eliges la asesoría; luego escribes para filtrar y marcas la(s) MYPE. Sus datos son editables." },
+    { id: "trab", t: "Adjuntar el mejor trabajo", ok: trab, tab: "regs", sel: "[data-e]", d: "Pulsa «Editar» en la MYPE y adjunta el mejor trabajo: sube el archivo O pega el enlace público de Drive (uno solo por sección)." },
+    { id: "est", t: "Elegir mejores estudiantes", ok: est, tab: "regs", sel: "[data-est]", d: "Pulsa «Estudiantes» y marca a los mejores. Si falta alguno, agrégalo con el botón «+ Agregar estudiante»." },
+    { id: "fin", t: "Sincronizar con las hojas", ok: false, tab: "regs", sel: "#e5", d: "Pulsa «Sincronizar con las hojas de Google». ¡Con esto terminaste el recorrido!" }];
+  const d = docByKey(DB.me) || {};
+  return [
+    { id: "datos", t: "Revisa tus datos", ok: !!(d.correo && d.tel), sel: "#mf", d: "Confirma que tu correo y teléfono estén correctos y pulsa «Guardar mis datos»." },
+    { id: "mype", t: "Agrega tu MYPE", ok: hayM, sel: "[data-add]", d: "En tu sección pulsa «+ Agregar MYPE» y completa los datos de la empresa y del equipo." },
+    { id: "trab", t: "Adjunta el mejor trabajo", ok: trab, sel: "[data-trab]", d: "Sube el archivo (PDF o Word) O pega el enlace público de Drive. Solo hay un mejor trabajo por sección." },
+    { id: "est", t: "Elige a los mejores estudiantes", ok: est, sel: "[data-mej]", d: "Pulsa «Elegir mejores» y marca a los mejores estudiantes. Si falta alguno, agrégalo ahí mismo." },
+    { id: "fin", t: "¡Listo!", ok: false, sel: "", d: "Tu información está completa. Puedes volver cuando quieras para cambiar algo." }];
+}
+function guiaActualizar() {
+  document.querySelectorAll(".guia-foco").forEach(e => e.classList.remove("guia-foco"));
+  let tip = $("#guia-tip");
+  if (!GUIA || !token || !$(".topbar")) { tip?.remove(); guiaDestino = null; return; }
+  const pasos = guiaPasos(), i0 = pasos.findIndex(p => !p.ok && !GUIA_SALTO.has(p.id)), i = i0 < 0 ? pasos.length - 1 : i0, p = pasos[i];
+  const ov = document.querySelector(".ov"), tit = ov ? (ov.querySelector("h2")?.textContent || "") : "";
+  let texto = p.d; guiaDestino = null;
+  if (ov) {
+    texto = /Asignar MYPE/.test(tit) ? "Elige la asesoría, escribe para filtrar y marca la(s) MYPE. Corrige sus datos si hace falta y pulsa «Guardar»."
+      : /Elegir mejores/.test(tit) ? "Marca a los mejores estudiantes. Si falta alguno, usa «+ Agregar estudiante». Luego pulsa «Guardar»."
+      : /MYPE/.test(tit) ? "Completa los datos. Para el mejor trabajo elige UNA forma: archivo o enlace público de Drive. Luego pulsa «Guardar»."
+      : "Completa los datos y pulsa «Guardar».";
+  } else if (p.tab && DB.role === "admin" && S.tab !== p.tab) {
+    guiaDestino = document.querySelector(`[data-tab="${p.tab}"]`); texto = `Ve a la pestaña «${p.tab === "docs" ? "Docentes" : "Registros"}». ` + p.d;
+  } else if (p.sel) guiaDestino = document.querySelector(p.sel);
+  if (!tip) { tip = document.createElement("div"); tip.id = "guia-tip"; document.body.appendChild(tip); }
+  const html = `<div class="gt-h">🧭 Paso ${i + 1} de ${pasos.length}: <b>${esc(p.t)}</b></div><div>${esc(texto)}</div>
+    <div class="gt-a">${p.id === "fin" ? "" : `<button type="button" data-gskip="${p.id}">Saltar paso</button>`}<button type="button" data-gx>Cerrar guía</button></div>`;
+  if (tip.dataset.h !== html) { tip.innerHTML = html; tip.dataset.h = html; }
+  if (guiaDestino) guiaDestino.classList.add("guia-foco");
+  tip.classList.toggle("gt-top", !guiaDestino);
+  const clave = p.id + "|" + S.tab + "|" + !!ov;
+  if (guiaDestino && GUIA_VISTO.k !== clave) { GUIA_VISTO.k = clave; guiaDestino.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  guiaPosicionar();
+}
+function guiaPosicionar() {
+  const tip = $("#guia-tip"); if (!tip || !guiaDestino || tip.classList.contains("gt-top")) { if (tip) { tip.style.left = tip.style.top = ""; } return; }
+  const r = guiaDestino.getBoundingClientRect(), h = tip.offsetHeight, w = Math.min(320, innerWidth - 16);
+  const abajo = r.bottom + h + 20 < innerHeight || r.top < h + 20;
+  tip.style.width = w + "px";
+  tip.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+  tip.style.top = Math.max(8, abajo ? r.bottom + 14 : r.top - h - 14) + "px";
+  tip.classList.toggle("gt-abajo", abajo);
+}
+function guiaToggle(on) {
+  GUIA = on; localStorage.setItem("efsrt_guia", on ? "1" : "0"); GUIA_SALTO.clear(); GUIA_VISTO.k = "";
+  const b = $("#guiaBtn"); if (b) b.classList.toggle("on", GUIA);
+  guiaActualizar();
+}
+document.addEventListener("click", e => {
+  const g = e.target.closest("#guiaBtn"), x = e.target.closest("[data-gx]"), s = e.target.closest("[data-gskip]");
+  if (g) guiaToggle(!GUIA); else if (x) guiaToggle(false); else if (s) { GUIA_SALTO.add(s.dataset.gskip); guiaActualizar(); }
+});
+new MutationObserver(m => {
+  if (m.every(x => (x.target.closest && x.target.closest("#guia-tip")) || x.target.id === "guia-tip" || [...x.addedNodes, ...x.removedNodes].every(n => n.id === "guia-tip"))) return;
+  clearTimeout(guiaTimer); guiaTimer = setTimeout(() => { const b = $("#guiaBtn"); if (b) b.classList.toggle("on", GUIA); guiaActualizar(); }, 180);
+}).observe(document.body, { childList: true, subtree: true });
+addEventListener("scroll", guiaPosicionar, { passive: true }); addEventListener("resize", guiaPosicionar);
