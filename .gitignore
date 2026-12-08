@@ -1,0 +1,10 @@
+data.js
+supabase/2_seed.sql
+supabase/9_estudiantes_datos_*.sql
+supabase/6_dni.sql
+supabase/estudiantes.csv
+supabase/contactos_estudiantes.csv
+supabase/3_empresas.sql
+supabase/11_fusion_manual.sql
+supabase/15_nombres_oficiales.sql
+supabase/20_corregir_correos_y_editar.sql
