@@ -148,7 +148,7 @@ async function logout(silent) {
 
 function shell(name, role, inner) {
   $("#app").innerHTML = `<header class="topbar"><div class="brand"><span class="logo">E</span><div><h1>Control EFSRT</h1><p>Panel de docentes</p></div></div>
-    <div class="who"><div><b>${esc(name)}</b><small>${esc(role)}</small></div><button class="btn sm" id="guiaBtn" title="Te va diciendo qué hacer en cada paso">🧭 Modo guiado</button><button class="btn" id="out">Salir</button></div></header>
+    <div class="who"><div><b>${esc(name)}</b><small>${esc(role)}</small></div><button class="btn sm" id="qrBtn" title="Ver el código QR y compartir el enlace">📲 Compartir</button><button class="btn sm" id="guiaBtn" title="Te va diciendo qué hacer en cada paso">🧭 Modo guiado</button><button class="btn" id="out">Salir</button></div></header>
     <main class="wrap">${inner}</main><div class="bar" id="bar" hidden></div>`;
   $("#out").onclick = () => logout();
   rpc("efsrt_dual", { p_token: token }).then(o => {
@@ -554,7 +554,11 @@ function mypeForm(m, base) {
   const cars = [...new Set([...CARRERAS, ...DB.mypes.map(x => x.carrera).filter(Boolean)])];
   const secObj = () => getSecs().find(x => x.id === (m?.sec || base?.sec));
   const row = i => `<div class="integ"><input name="in" placeholder="Nombre completo" value="${esc(i.nombre)}"><input name="id" placeholder="DNI" inputmode="numeric" value="${esc(i.dni)}"><input name="it" placeholder="Teléfono" value="${esc(i.tel)}"><input name="ic" placeholder="Correo" value="${esc(i.correo)}"><button type="button" class="btn sm danger" data-rm>×</button></div>`;
-  const ov = modal(m ? "Editar MYPE" : "Agregar MYPE / equipo", `<div class="grid">
+  const catalogo = new Map();
+  (DB.empresas || []).forEach(e => catalogo.set(e.ruc, { ruc: e.ruc, mype: e.nombre, sector: e.sector || "", correoEmp: e.correo || "", telEmp: e.tel || "", empresario: "" }));
+  DB.mypes.forEach(x => { if (x.ruc) catalogo.set(x.ruc, { ...(catalogo.get(x.ruc) || {}), ruc: x.ruc, mype: x.mype, sector: x.sector || catalogo.get(x.ruc)?.sector || "", correoEmp: x.correoEmp || catalogo.get(x.ruc)?.correoEmp || "", telEmp: x.telEmp || catalogo.get(x.ruc)?.telEmp || "", empresario: x.empresario || "" }); });
+  const lista = [...catalogo.values()].sort((a, b) => (a.mype || "").localeCompare(b.mype || ""));
+  const ov = modal(m ? "Editar MYPE" : "Agregar MYPE / equipo", `${m ? "" : `<label class="field full" style="margin-bottom:12px">Buscar MYPE en el listado (nombre o RUC) y se completan los datos<input id="mBuscar" list="mLista" placeholder="Escribe para buscar…" autocomplete="off"><datalist id="mLista">${lista.map(e => `<option value="${esc(e.mype)} - ${esc(e.ruc)}"></option>`).join("")}</datalist></label>`}<div class="grid">
     <label class="field">Ciclo<select name="ciclo" required><option value="">- Elige -</option>${["II", "IV", "VI"].map(c => `<option ${(m?.ciclo || secObj()?.ciclo) === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
     <label class="field">Asesoría<select name="asesoria">${ASES.map(a => `<option ${m?.asesoria === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
     <label class="field">Carrera<select name="carrera" data-car><option value="">- Elige -</option>${cars.map(c => `<option ${m?.carrera === c ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="__otra">+ Otra carrera…</option></select></label>
@@ -590,6 +594,14 @@ function mypeForm(m, base) {
   prev();
   ov.oninput = prev;
   const vis = () => { const l = $("[data-mtipo]", ov).value === "link"; $("[data-march]", ov).hidden = l; $("[data-mlink]", ov).hidden = !l; }; vis();
+  ov.addEventListener("input", e => {
+    if (e.target.id !== "mBuscar") return;
+    const v = e.target.value, ruc = (v.match(/(\d{8,11})\s*$/) || [])[1], e0 = ruc && catalogo.get(ruc);
+    if (!e0 || !v.includes(" - ")) return;
+    const set = (n, x) => { const el = $(`[name="${n}"]`, ov); if (el && x) el.value = x; };
+    set("ruc", e0.ruc); set("mype", tc(e0.mype || "")); set("empresario", tc(e0.empresario || "")); set("correoEmp", e0.correoEmp); set("telEmp", e0.telEmp); set("sector", e0.sector);
+    prev(); toast("Datos completados");
+  });
   ov.onchange = e => { if (e.target.matches("[data-mtipo]")) vis(); if (e.target.matches("[data-car]")) $("#carOtra", ov).hidden = e.target.value !== "__otra"; prev(); };
   ov.onclick = async e => {
     if (e.target.id === "addI") $("#irows", ov).insertAdjacentHTML("beforeend", row({}));
@@ -755,3 +767,22 @@ new MutationObserver(m => {
   clearTimeout(guiaTimer); guiaTimer = setTimeout(() => { const b = $("#guiaBtn"); if (b) b.classList.toggle("on", GUIA); guiaActualizar(); }, 180);
 }).observe(document.body, { childList: true, subtree: true });
 addEventListener("scroll", guiaPosicionar, { passive: true }); addEventListener("resize", guiaPosicionar);
+
+// ---------- Compartir: código QR y enlace ----------
+function compartir() {
+  const url = location.origin + location.pathname;
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(url); toast("Enlace copiado"); }
+    catch { const t = document.createElement("textarea"); t.value = url; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); toast("Enlace copiado"); }
+  };
+  const ov = modal("Compartir la aplicación", `<div style="text-align:center">
+      <img alt="Código QR" width="220" height="220" style="border:2px solid var(--ink);border-radius:14px;padding:8px;background:#fff" src="https://api.qrserver.com/v1/create-qr-code/?size=440x440&margin=0&data=${encodeURIComponent(url)}">
+      <p class="note" style="margin:10px 0 6px">Escanea el código con el celular o comparte el enlace.</p>
+      <input readonly value="${esc(url)}" onfocus="this.select()" style="width:100%;text-align:center">
+      ${navigator.share ? `<p style="margin:10px 0 0"><button type="button" class="btn sm" id="qrShare">Compartir por otra app…</button></p>` : ""}</div>`,
+    async () => { await copiar(); return false; }, "Copiar enlace");
+  const sh = ov.querySelector("#qrShare");
+  if (sh) sh.onclick = () => navigator.share({ title: "Control EFSRT", url }).catch(() => {});
+  ov.querySelector("[data-x]").textContent = "Cerrar";
+}
+document.addEventListener("click", e => { if (e.target.closest("#qrBtn")) compartir(); });
