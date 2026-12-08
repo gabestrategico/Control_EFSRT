@@ -44,6 +44,8 @@ async function quitarMype(id) {
   if (quitaArchivo) await borrarArchivo(m.sec, url);
   await call("efsrt_del_mype", { p_id: id });
   if (quitaArchivo) await call("efsrt_save_trabajo", { p_sec: m.sec, p_tipo: "quitar" });
+  // sin MYPE en la sección, tampoco quedan mejores estudiantes / grupo / título del trabajo
+  if (!otros.length) await call("efsrt_save_mejores", { p_sec: m.sec, p_est: [], p_grupo: "", p_trab: "" });
 }
 const cleanSede = s => { const x = String(s || "").trim().toUpperCase().replace(/^CRT[-\s]*/, ""); return x === "VIR" ? "VIRTUAL" : x; };
 // Mayúsculas en nombres: si viene todo en minúscula/MAYÚSCULA lo pasa a Formato Título; si no, solo pone mayúscula inicial a cada palabra
@@ -358,7 +360,7 @@ function tabRegs() {
     hoja("REPORTE", "REPORTE.csv", [H, ...DB.mypes.map((m, i) => { const s = secs[m.sec] || {}; return [m.ciclo || s.ciclo, m.asesoria, m.carrera, s.seccion, s.nrc, s.sede, docs[m.doc]?.name, m.ruc, m.mype, m.empresario, m.link, i + 1]; })]);
   };
   $("#e3").onclick = () => hoja("Mejores estudiantes / trabajo", "mejores.csv", [["Docente", "NRC", "Sección", "Mejores estudiantes", "Mejor grupo", "Mejor trabajo", "Enlace del trabajo", "Enlace de la sección"],
-    ...Object.entries(DB.extra).filter(([, v]) => v.mejorEst || v.grupo || v.mejorTrab || v.tipo).map(([id, v]) => [docs[secs[id]?.doc]?.name, secs[id]?.nrc, secs[id]?.seccion, v.mejorEst, v.grupo, v.mejorTrab, trabajoUrl(v), secs[id]?.aula])]);
+    ...Object.entries(DB.extra).filter(([id, v]) => DB.mypes.some(m => m.sec === id) && (v.mejorEst || v.grupo || v.mejorTrab || v.tipo)).map(([id, v]) => [docs[secs[id]?.doc]?.name, secs[id]?.nrc, secs[id]?.seccion, v.mejorEst, v.grupo, v.mejorTrab, trabajoUrl(v), secs[id]?.aula])]);
   paint();
 }
 
