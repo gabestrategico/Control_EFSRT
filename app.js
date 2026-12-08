@@ -22,7 +22,29 @@ async function rpc(fn, args = {}) {
   }
   return body;
 }
-const call = (fn, args = {}) => rpc(fn, { p_token: token, ...args });
+// Cada cambio en los datos pide (con una pequeña espera) actualizar las hojas de Google de BBDD y REPORTE
+const MUT = new Set(["efsrt_save_mype", "efsrt_del_mype", "efsrt_asignar", "efsrt_save_trabajo", "efsrt_save_mejores", "efsrt_save_doc", "efsrt_save_sec", "efsrt_del_doc", "efsrt_add_estudiante", "efsrt_upd_estudiante"]);
+let syncT;
+function pedirSync() {
+  if (!CONFIG.driveUrl) return;
+  clearTimeout(syncT);
+  syncT = setTimeout(() => fetch(CONFIG.driveUrl, { method: "POST", body: JSON.stringify({ accion: "sync", token }) }).catch(() => {}), 3000);
+}
+const call = async (fn, args = {}) => { const r = await rpc(fn, { p_token: token, ...args }); if (MUT.has(fn)) pedirSync(); return r; };
+// Un solo mejor trabajo por sección: se reemplaza al subir uno nuevo y se borra del Drive al quitarlo o al retirar la MYPE
+const trabajoActual = sec => trabajoUrl(DB.extra[sec]) || (DB.mypes.find(m => m.sec === sec && safeUrl(m.link)) || {}).link || "";
+async function borrarArchivo(sec, url) {
+  if (!CONFIG.driveUrl || !url) return;
+  try { await fetch(CONFIG.driveUrl, { method: "POST", body: JSON.stringify({ accion: "borrar", token, sec, url }) }); } catch (e) {}
+}
+async function quitarMype(id) {
+  const m = DB.mypes.find(x => x.id === id); if (!m) return;
+  const url = trabajoActual(m.sec), otros = DB.mypes.filter(x => x.sec === m.sec && x.id !== id);
+  const quitaArchivo = url && (!otros.length || m.link === url);
+  if (quitaArchivo) await borrarArchivo(m.sec, url);
+  await call("efsrt_del_mype", { p_id: id });
+  if (quitaArchivo) await call("efsrt_save_trabajo", { p_sec: m.sec, p_tipo: "quitar" });
+}
 const cleanSede = s => { const x = String(s || "").trim().toUpperCase().replace(/^CRT[-\s]*/, ""); return x === "VIR" ? "VIRTUAL" : x; };
 // Mayúsculas en nombres: si viene todo en minúscula/MAYÚSCULA lo pasa a Formato Título; si no, solo pone mayúscula inicial a cada palabra
 const CONN = new Set(["de", "del", "la", "las", "los", "y", "e", "el", "en", "al"]);
@@ -302,7 +324,7 @@ function tabRegs() {
     const b = e.target.closest("[data-e]"), q = e.target.closest("[data-q]");
     if (b) mypeForm(DB.mypes.find(m => m.id === b.dataset.e), null);
     if (q) { const m = DB.mypes.find(x => x.id === q.dataset.q); if (!confirm(`¿Quitar la MYPE "${m?.mype || ""}" de este docente?`)) return;
-      try { await call("efsrt_del_mype", { p_id: q.dataset.q }); toast("MYPE quitada"); await reload(); } catch (x) { fail(x); } }
+      try { await quitarMype(q.dataset.q); toast("MYPE quitada"); await reload(); } catch (x) { fail(x); } }
   };
   const hoja = (titulo, archivo, tabla) => {
     const ov = document.createElement("div"); ov.className = "ov";
@@ -413,12 +435,13 @@ function renderDoc(d) {
           const u = f.elements.url.value.trim();
           if (!/^https:\/\//i.test(u)) throw new Error(ERR.enlace_invalido);
           if (!f.elements.pub.checked) throw new Error("Confirma que el enlace es público.");
+          if (trabajoActual(sec) && trabajoActual(sec) !== u) await borrarArchivo(sec, trabajoActual(sec));
           await call("efsrt_save_trabajo", { p_sec: sec, p_tipo: "link", p_ref: u, p_nombre: "Enlace del trabajo" });
         } else {
           const file = f.elements.file.files[0]; if (!file) throw new Error("Elige un archivo.");
           const ext = (file.name.split(".").pop() || "").toLowerCase(), so = getSecs().find(x => x.id === sec);
           const nm = nombreArchivo("MejorTrabajo", so, "", DB.mypes.find(x => x.sec === sec)?.mype, docByKey(so?.doc)?.name, ext);
-          const r = await subirArchivo(file, sec, nm);
+          const r = await subirArchivo(file, sec, nm, trabajoActual(sec));
           await call("efsrt_save_trabajo", { p_sec: sec, p_tipo: "link", p_ref: r.url, p_nombre: r.nombre });
         }
         toast("Trabajo guardado"); await reload();
@@ -428,12 +451,12 @@ function renderDoc(d) {
   });
   document.querySelectorAll("[data-tdel]").forEach(b => b.onclick = async () => {
     if (!confirm("¿Quitar el trabajo adjunto?")) return;
-    try { await call("efsrt_save_trabajo", { p_sec: b.dataset.tdel, p_tipo: "quitar" }); await reload(); } catch (x) { fail(x); }
+    try { await borrarArchivo(b.dataset.tdel, trabajoActual(b.dataset.tdel)); await call("efsrt_save_trabajo", { p_sec: b.dataset.tdel, p_tipo: "quitar" }); await reload(); } catch (x) { fail(x); }
   });
   document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => mypeForm(null, { sec: b.dataset.add }));
   document.querySelectorAll("[data-me]").forEach(b => b.onclick = () => mypeForm(DB.mypes.find(m => m.id === b.dataset.me), null));
   document.querySelectorAll("[data-md]").forEach(b => b.onclick = async () => { if (!confirm("¿Eliminar este registro?")) return;
-    try { await call("efsrt_del_mype", { p_id: b.dataset.md }); await reload(); } catch (x) { fail(x); } });
+    try { await quitarMype(b.dataset.md); await reload(); } catch (x) { fail(x); } });
 }
 function secCard(s) {
   const ex = DB.extra[s.id] || {}, ms = DB.mypes.filter(m => m.sec === s.id);
@@ -468,13 +491,13 @@ function nombreArchivo(tipo, sec, ase, mype, docente, ext) {
   const partes = [tipo, ase && slug(ase), sec?.nrc && "NRC" + String(sec.nrc).replace(/\W/g, ""), sec?.seccion && String(sec.seccion).toUpperCase().replace(/[^A-Z0-9]/g, ""), mype && slug(mype), docente && slug(docente)].filter(Boolean);
   return partes.join("_").slice(0, 150) + "." + ext;
 }
-async function subirArchivo(file, sec, name) {
+async function subirArchivo(file, sec, name, prev = "") {
   const ext = (file.name.split(".").pop() || "").toLowerCase();
   if (!MIME[ext]) throw new Error("Solo PDF o Word (.doc, .docx).");
   if (file.size > 15 * 1024 * 1024) throw new Error("El archivo pesa más de 15 MB.");
   if (CONFIG.driveUrl) {
     const data = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = bad; r.readAsDataURL(file); });
-    const res = await fetch(CONFIG.driveUrl, { method: "POST", body: JSON.stringify({ token, sec, name, mime: MIME[ext], data }) });
+    const res = await fetch(CONFIG.driveUrl, { method: "POST", body: JSON.stringify({ token, sec, name, mime: MIME[ext], data, prev }) });
     const j = await res.json().catch(() => ({}));
     if (!j.url) throw new Error(j.error === "sin_permiso" ? ERR.sin_permiso : "No se pudo guardar en el Drive" + (j.error ? ": " + j.error : "."));
     return { url: j.url, nombre: j.name || name };
@@ -514,6 +537,7 @@ function mypeForm(m, base) {
     if (fd.get("mtipo") === "link") { o.link = (fd.get("linkUrl") || "").trim(); if (o.link && !/^https:\/\//i.test(o.link)) { toast(ERR.enlace_invalido); return false; } }
     if (fd.get("carrera") === "__otra") o.carrera = (fd.get("carreraOtra") || "").trim();
     o.integ = n.map((x, i) => ({ nombre: tc(x), dni: d[i].trim(), tel: t[i].trim(), correo: c[i].trim() })).filter(i => i.nombre || i.dni);
+    if (m?.link && o.link !== m.link && !ov._subido) await borrarArchivo(m.sec, m.link);
     await call("efsrt_save_mype", { p_m: m ? { id: m.id, sec: m.sec, ...o } : { sec: base.sec, ...o } });
     if (o.link && /^https:\/\//i.test(o.link) && o.link !== (m?.link || "")) await call("efsrt_save_trabajo", { p_sec: m?.sec || base.sec, p_tipo: "link", p_ref: o.link, p_nombre: "Mejor trabajo" });
     toast("Guardado"); await reload();
@@ -535,7 +559,7 @@ function mypeForm(m, base) {
       if (!fl) return toast("Elige un archivo.");
       if (!secObj()) return toast("Esta MYPE no tiene sección.");
       e.target.disabled = true; st.textContent = "Subiendo…";
-      try { const r = await subirArchivo(fl, secObj().id, prev()); $('[name="link"]', ov).value = r.url; st.textContent = "Archivo guardado ✓ (recuerda pulsar Guardar)"; toast("Archivo subido"); }
+      try { const r = await subirArchivo(fl, secObj().id, prev(), trabajoActual(secObj().id)); ov._subido = true; $('[name="link"]', ov).value = r.url; st.textContent = "Archivo guardado ✓ (recuerda pulsar Guardar)"; toast("Archivo subido"); }
       catch (x) { st.textContent = ""; fail(x); }
       e.target.disabled = false;
     }
