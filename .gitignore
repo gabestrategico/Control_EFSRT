@@ -11,3 +11,4 @@ supabase/20_corregir_correos_y_editar.sql
 supabase/22_sync_hojas.sql
 supabase/25_ptc_faltantes.sql
 supabase/26_empresas_catalogo.sql
+supabase/29_corregir_secciones_efsrt.sql
