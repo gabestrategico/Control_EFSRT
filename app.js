@@ -90,7 +90,7 @@ function renderLogin(err = "") {
     <div class="brand" style="margin-bottom:6px"><span class="logo">E</span><div><h1>Control EFSRT</h1><p>Ingreso con DNI</p></div></div>
     <form id="lf"><input id="dni" inputmode="numeric" maxlength="12" placeholder="DNI" autocomplete="off" autofocus>
     <p class="err" id="err">${esc(err)}</p><button class="btn primary">Ingresar</button></form>
-    <p class="note">Monitores y PTC ven a todos los docentes. Los docentes ven solo sus secciones.<br>Tu sesión se guarda en este navegador hasta que pulses "Salir".</p></div></div>`;
+    <p class="note">Tu sesión se guarda en este navegador hasta que pulses "Salir".</p></div></div>`;
   $("#lf").onsubmit = async e => {
     e.preventDefault();
     const btn = e.submitter; btn.disabled = true;
