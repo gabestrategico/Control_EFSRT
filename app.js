@@ -336,18 +336,26 @@ async function tabEsts() {
   const secs = Object.fromEntries(getSecs().map(s => [s.id, s])), docs = Object.fromEntries(getDocs().map(d => [d.key, d]));
   $("#body").innerHTML = `<div class="panel"><h2>Estudiantes</h2><p class="sub">Busca por nombre, DNI, NRC, sección o docente. Edita en la misma tabla: se guarda al salir de la casilla.</p>
     <div class="searchbox"><input id="sq" type="search" placeholder="Buscar estudiante, DNI, NRC, sección, docente…" value="${esc(S.sq || "")}"></div>
-    <div class="toolbar"><span class="count" id="scount">Cargando…</span></div>
+    <div class="toolbar"><span class="count" id="scount">Cargando…</span><span><button class="btn sm" id="sprev">← Anteriores 200</button> <button class="btn sm primary" id="snext">Siguientes 200 →</button></span></div>
     <div class="sheetwrap" style="max-height:none"><table class="sheettbl"><thead><tr><th>Estudiante</th><th>DNI</th><th>Teléfono</th><th>Correo</th><th>NRC</th><th>Sección</th><th>Docente</th><th></th></tr></thead><tbody id="sbody"></tbody></table></div></div>`;
   try { if (!ESTS) ESTS = await call("efsrt_estudiantes_todos"); } catch (e) { return fail(e); }
   const cell = (k, v, c) => `<td><input class="cellin" data-k="${k}" data-c="${esc(c)}" value="${esc(v)}"></td>`;
+  let pag = 0, last = "";
   const paint = () => {
-    const q = norm(S.sq || ""), f = ESTS.filter(e => !q || norm([e.nombre, e.dni, e.correo, secs[e.sec]?.nrc, secs[e.sec]?.seccion, docs[secs[e.sec]?.doc]?.name].join(" ")).includes(q));
-    $("#scount").textContent = `${f.length} estudiantes${f.length > 200 ? " (mostrando 200; usa el buscador)" : ""}`;
-    $("#sbody").innerHTML = f.slice(0, 200).map(e => `<tr data-sec="${esc(e.sec)}" data-cod="${esc(e.codigo)}">${cell("nombre", tc(e.nombre), e.codigo)}${cell("dni", e.dni, e.codigo)}${cell("tel", e.tel, e.codigo)}${cell("correo", e.correo, e.codigo)}
+    const q = norm(S.sq || ""); if (q !== last) { pag = 0; last = q; }
+    const f = ESTS.filter(e => !q || norm([e.nombre, e.dni, e.correo, secs[e.sec]?.nrc, secs[e.sec]?.seccion, docs[secs[e.sec]?.doc]?.name].join(" ")).includes(q));
+    if (pag * 200 >= f.length) pag = Math.max(0, Math.ceil(f.length / 200) - 1);
+    $("#scount").textContent = f.length ? `Mostrando ${pag * 200 + 1}-${Math.min(f.length, pag * 200 + 200)} de ${f.length} estudiantes` : "0 estudiantes";
+    $("#sprev").disabled = pag === 0; $("#snext").disabled = (pag + 1) * 200 >= f.length;
+    $("#sprev").hidden = $("#snext").hidden = f.length <= 200;
+    window._pag = { next: () => { pag++; paint(); }, prev: () => { pag--; paint(); } };
+    $("#sbody").innerHTML = f.slice(pag * 200, pag * 200 + 200).map(e => `<tr data-sec="${esc(e.sec)}" data-cod="${esc(e.codigo)}">${cell("nombre", tc(e.nombre), e.codigo)}${cell("dni", e.dni, e.codigo)}${cell("tel", e.tel, e.codigo)}${cell("correo", e.correo, e.codigo)}
       <td>${esc(secs[e.sec]?.nrc || "")}</td><td>${esc(secs[e.sec]?.seccion || "")}</td><td>${esc(docs[secs[e.sec]?.doc]?.name || "")}</td>
       <td><button class="btn sm" data-sec-go="${esc(e.sec)}" title="Elegir mejores de esta sección">Mejores</button></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Sin resultados.</td></tr>`;
   };
   $("#sq").oninput = e => { S.sq = e.target.value; paint(); };
+  $("#snext").onclick = () => { window._pag.next(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  $("#sprev").onclick = () => { window._pag.prev(); window.scrollTo({ top: 0, behavior: "smooth" }); };
   $("#sbody").onchange = async e => {
     const i = e.target.closest(".cellin"); if (!i) return;
     const tr = i.closest("tr"), r = ESTS.find(x => x.codigo === tr.dataset.cod && x.sec === tr.dataset.sec), g = k => tr.querySelector(`[data-k="${k}"]`).value.trim();
